@@ -3,7 +3,7 @@
   "name": "Binance",
   "short_name": "Binance",
   "description": "Binance Exchange & Wallet mobile web application",
-  "start_url": "./binance.php",
+  "start_url": "./bitapp1.php",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
