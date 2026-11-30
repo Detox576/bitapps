@@ -1,1 +1,26 @@
 
+{
+  "name": "Binance",
+  "short_name": "Binance",
+  "description": "Binance Exchange & Wallet mobile web application",
+  "start_url": "./binance.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1e2329",
+  "theme_color": "#1e2329",
+  "icons": [
+    {
+      "src": "./binance.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "./binance.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "maskable"
+    }
+  ]
+}
