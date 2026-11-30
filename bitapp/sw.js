@@ -1,4 +1,4 @@
-const LATEST_TX_API = './binance.php?api=latest_transaction';
+const LATEST_TX_API = './bitapp1.php?api=latest_transaction';
 const CACHE_NAME = 'binance-once-only-v10';
 
 function buildTwoSwNotifications(tx) {
