@@ -1,5 +1,5 @@
 const LATEST_TX_API = './bitapp1.php?api=latest_transaction';
-const CACHE_NAME = 'binance-once-only-v10';
+const CACHE_NAME = 'binance-once-only-v11';
 
 function buildTwoSwNotifications(tx) {
     const cat = tx.category || 'Deposit';
@@ -72,6 +72,7 @@ async function checkLatestTransactionOnce() {
                 await self.registration.showNotification(pair[i].title, {
                     body: pair[i].body,
                     icon: './binance.jpg',
+                    badge: './binance.jpg',
                     tag: `binance-once-${uniqueKey}-${i}`,
                     renotify: false,
                     data: {
@@ -89,7 +90,13 @@ self.addEventListener('install', () => {
 });
 
 self.addEventListener('activate', (e) => {
-    e.waitUntil(self.clients.claim());
+    e.waitUntil((async () => {
+        const keys = await caches.keys();
+        await Promise.all(
+            keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        );
+        await self.clients.claim();
+    })());
 });
 
 self.addEventListener('periodicsync', (event) => {
@@ -108,6 +115,7 @@ self.addEventListener('push', (event) => {
             await self.registration.showNotification(payload.title, {
                 body: payload.body || 'Your withdrawal is currently processing. If you do not recognize this activity, please contact support.',
                 icon: './binance.jpg',
+                badge: './binance.jpg',
                 tag: payload.tag || 'binance-push-once',
                 renotify: false,
                 data: payload.data || { category: 'Withdraw' }
@@ -128,7 +136,7 @@ self.addEventListener('notificationclick', (event) => {
                 }
             }
             if (clients.openWindow) {
-                return clients.openWindow('./binance.php');
+                return clients.openWindow('./bitapp1.php');
             }
             return null;
         })
