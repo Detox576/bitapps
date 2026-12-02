@@ -220,6 +220,22 @@ function resolve_current_user_id(): int {
     return 0;
 }
 
+if (isset($_GET['api']) && $_GET['api'] === 'update_currency') {
+    header('Content-Type: application/json; charset=utf-8');
+    $uid = resolve_current_user_id();
+    $currency = trim($_GET['currency'] ?? 'USDT');
+    $validCurrencies = ['BTC', 'ETH', 'BNB', 'USDT', 'KES'];
+    if ($uid > 0 && in_array($currency, $validCurrencies, true)) {
+        $stmt = $conn->prepare("INSERT INTO binance_user_profiles (user_id, selected_currency) VALUES (?, ?) ON DUPLICATE KEY UPDATE selected_currency = ?");
+        if ($stmt) {
+            $stmt->bind_param("iss", $uid, $currency, $currency);
+            $stmt->execute();
+        }
+    }
+    echo json_encode(['ok' => true, 'currency' => $currency]);
+    exit();
+}
+
 if (isset($_GET['api']) && $_GET['api'] === 'balance') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate');
@@ -441,7 +457,6 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
             --dash-border: #2c313a;
             --safe-top: env(safe-area-inset-top, 0px);
             --safe-bottom: env(safe-area-inset-bottom, 0px);
-            /* Lowered header offset for iOS notch/status bar visibility */
             --header-top-pad: calc(env(safe-area-inset-top, 0px) + 28px);
         }
 
@@ -493,10 +508,6 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
             will-change: transform;
         }
 
-        /* ==============================================================
-           RELOAD EMBLEM:
-           Enlarged size with clear separation above the search bar
-           ============================================================== */
         .reload-emblem-svg {
             width: 30px;
             height: 30px;
@@ -964,7 +975,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
             <div id="homePullBody" class="flex-1 flex flex-col overflow-hidden">
                 <div id="homeScrollContainer" class="scroll-panel flex-1 overflow-y-auto no-scrollbar pb-36">
-                    <!-- Search Bar -->
+                    <!-- Search Bar with Laser QR Scanner Icon -->
                     <div class="px-4 pt-3 pb-2.5">
                         <div class="dash-card-bg rounded-2xl px-3.5 py-2.5 flex items-center justify-between border cursor-pointer" onclick="showAssetToast('Search market pairs & news')">
                             <div class="flex items-center gap-2.5 text-textMuted w-full overflow-hidden">
@@ -973,7 +984,10 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                                     <div id="searchTickerWrapper" class="ticker-transition absolute inset-0 flex items-center gap-1.5 text-xs text-textLight"></div>
                                 </div>
                             </div>
-                            <svg class="w-5 h-5 text-textMuted shrink-0 cursor-pointer ml-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 1-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2"/></svg>
+                            <svg class="w-5 h-5 text-textMuted shrink-0 cursor-pointer ml-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2"/>
+                                <line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                            </svg>
                         </div>
                     </div>
 
@@ -981,7 +995,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                     <div class="px-4 pt-2 pb-3">
                         <div class="flex items-center justify-between">
                             <button type="button" onclick="toggleCurrencyDropdown(event, this)" class="inline-flex items-center gap-1 text-xs text-textLight font-semibold cursor-pointer">
-                                <span>Est. Total Value(<span class="active-currency-code"><?php echo htmlspecialchars($selected_currency); ?></span>)</span>
+                                <span>Est. Total Value (<span class="active-currency-code"><?php echo htmlspecialchars($selected_currency); ?></span>)</span>
                                 <svg class="w-3.5 h-3.5 text-textLight" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7"/></svg>
                             </button>
                             <button type="button" onclick="showAssetToast('Add Funds selected')" class="bg-brandYellow hover:brightness-105 text-gray-950 font-bold px-4 py-1.5 rounded-xl text-xs transition shadow-md cursor-pointer">
@@ -992,7 +1006,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                             <?php echo number_format($usdt_balance, 2); ?>
                         </div>
                         <div id="homeApproxBalanceSub" class="text-xs text-textMuted mt-1">
-                            ≈ KSh<?php echo number_format($usdt_balance * $kes_rate, 2); ?>
+                            =KSh<?php echo number_format($usdt_balance * $kes_rate, 2); ?>
                         </div>
                         <div class="flex items-center gap-2 mt-1">
                             <span class="text-xs text-textLight font-medium">Today's PNL</span>
@@ -1178,7 +1192,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                     </div>
 
                     <div id="approxBalanceSub" class="text-xs text-textMuted mt-1">
-                        ≈ KSh<?php echo number_format($usdt_balance * $kes_rate, 2); ?>
+                        =KSh<?php echo number_format($usdt_balance * $kes_rate, 2); ?>
                     </div>
 
                     <div class="flex items-center justify-between gap-3 mt-1.5">
@@ -1199,7 +1213,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                                 </linearGradient>
                             </defs>
                             <path id="pnlAreaPath" d="M2,8 L6,6 L9,10 L13,7 L17,11 L20,13 L24,18 L27,14 L31,22 L34,19 L38,25 L41,22 L45,26 L48,24 L52,28 L56,26 L60,29 L64,27 L68,31 L72,29 L76,33 L80,31 L84,34 L88,32 L92,35 L95,33 L95,35 L2,35 Z" fill="url(#pnlAreaGrad)"/>
-                            <polyline id="pnlLinePath" points="2,8 6,6 9,10 13,7 17,11 20,13 24,18 27,14 31,22 34,19 38,25 41,22 45,26 48,24 52,28 56,26 60,29 64,27 68,31 72,29 76,33 80,31 84,34 88,32 92,35 L95,33" stroke="<?php echo ($today_pnl_usdt >= 0) ? '#0ECB81' : '#F6465D'; ?>" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <polyline id="pnlLinePath" points="2,8 6,6 9,10 13,7 17,11 20,13 24,18 27,14 31,22 34,19 38,25 41,22 45,26 48,24 52,28 56,26 60,29 64,27 68,31 72,29 76,33 80,31 L84,34 L88,32 L92,35 L95,33" stroke="<?php echo ($today_pnl_usdt >= 0) ? '#0ECB81' : '#F6465D'; ?>" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
                     </div>
 
@@ -1618,6 +1632,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
         const TRANSACTION_POLL_INTERVAL_MS = 30000;
         const NOTIFIED_TX_STORAGE_KEY = 'binance_notified_tx_keys_v2';
         const COMPLETED_USDT_DEPOSIT_KEYS_STORAGE_KEY = 'binance_completed_usdt_deposit_keys_v1';
+        const SAVED_CURRENCY_STORAGE_KEY = 'binance_user_selected_currency';
 
         const PULL_REFRESH_MAX_BODY_DROP_PX = 40;
         const PULL_REFRESH_THRESHOLD_PX = 56;
@@ -1626,9 +1641,14 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
         let kesPerUsdt = Number(<?php echo json_encode($kes_rate); ?>) || 130.20;
         let profitUsdt = Number(<?php echo json_encode($today_pnl_usdt); ?>) || 0;
         let priorBaseUsdt = Number(<?php echo json_encode($prior_base_usdt); ?>) || 70.0;
-        let selectedCurrency = <?php echo json_encode($selected_currency); ?> || 'USDT';
+        
+        // Priority: LocalStorage -> PHP Server State -> Fallback USDT
+        let storedCurrency = localStorage.getItem(SAVED_CURRENCY_STORAGE_KEY);
+        let selectedCurrency = (storedCurrency && ['BTC', 'ETH', 'BNB', 'USDT', 'KES'].includes(storedCurrency))
+            ? storedCurrency
+            : (<?php echo json_encode($selected_currency); ?> || 'USDT');
 
-        let bnbPriceUsdt = 552.79;
+        let bnbPriceUsdt = 564.41;
         let ethPriceUsdt = 1731.57;
         let btcPriceUsdt = 61764.47;
 
@@ -2111,7 +2131,12 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 if (Number.isFinite(Number(b.prior_base_usdt))) {
                     priorBaseUsdt = Number(b.prior_base_usdt);
                 }
-                if (b.selected_currency && CURRENCY_ORDER.includes(String(b.selected_currency))) {
+
+                // Honor local storage currency preference over server response if set
+                const localCurrency = localStorage.getItem(SAVED_CURRENCY_STORAGE_KEY);
+                if (localCurrency && CURRENCY_ORDER.includes(localCurrency)) {
+                    selectedCurrency = localCurrency;
+                } else if (b.selected_currency && CURRENCY_ORDER.includes(String(b.selected_currency))) {
                     selectedCurrency = String(b.selected_currency);
                 }
 
@@ -2169,8 +2194,8 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 pair: 'BNB/USDT',
                 name: 'BNB',
                 binanceSymbol: 'BNBUSDT',
-                price: 564.96,
-                changePct: 1.98,
+                price: 564.41,
+                changePct: 0.62,
                 decimals: 2,
                 direction: 'up',
                 badgeHtml: `<div class="w-8 h-8 rounded-full bg-brandYellow flex items-center justify-center text-gray-950 shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l3.05 3.05-1.8 1.8L12 6.1l-1.25 1.25-1.8-1.8L12 2.5zm-5.3 5.3l1.8 1.8-1.55 1.55-1.8-1.8L6.7 7.8zm10.6 0l1.55 1.55-1.8 1.8-1.55-1.55 1.8-1.8zM12 8.9l3.1 3.1-3.1 3.1-3.1-3.1L12 8.9zm-6.85 4.25l1.55 1.55-1.8 1.8-1.55-1.55 1.8-1.8zm13.7 0l1.8 1.8-1.55 1.55-1.8-1.8 1.55-1.55zM12 16.65l1.25 1.25 1.8-1.8L12 21.5l-3.05-3.05 1.8-1.8 1.25 1.25z"/></svg></div>`
@@ -2223,6 +2248,13 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
         const PROMO_BANNERS = [
             {
+                category: "3rd Community Appreciation",
+                title: "USD1 in Any Account: Up to 10% APR",
+                btnText: "Details",
+                bgIconClass: "bg-[#eab308] text-gray-950 ring-2 ring-[#ca8a04]/50",
+                svgHtml: `<span class="font-extrabold text-xs">1</span>`
+            },
+            {
                 category: "Trading Countdown",
                 title: "2 Assets are listing soon",
                 btnText: "View",
@@ -2263,17 +2295,11 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 btnText: "Go",
                 bgIconClass: "bg-[#26A17B] text-white",
                 svgHtml: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M13.06 10.67v-1.7h3.22V6.62H7.72v2.35h3.22v1.7c-3.79.17-6.64.92-6.64 1.82 0 .9 2.85 1.65 6.64 1.82v6.51h2.12v-6.51c3.79-.17 6.64-.92 6.64-1.82 0-.9-2.85-1.65-6.64-1.82zm-.06 2.89c-3.28.15-5.73-.44-5.94-1.02.21-.58 2.66-1.17 5.94-1.02v2.04zm.12 0v-2.04c3.28-.15 5.73.44 5.94 1.02-.21.58-2.66 1.17-5.94 1.02z"/></svg>`
-            },
-            {
-                category: "3rd Community Appreciation",
-                title: "USD1 in Any Account: Up to 10% APR",
-                btnText: "Details",
-                bgIconClass: "bg-[#eab308] text-gray-950 ring-2 ring-[#ca8a04]/50",
-                svgHtml: `<span class="font-extrabold text-xs">1</span>`
             }
         ];
 
         const SEARCH_TICKER_ITEMS = [
+            { icon: "🎁", text: "Open Your Packs Now" },
             { icon: "🔥", text: "GM braces for post-Barra era" },
             { icon: "🏛️", text: "Citigroup sees Romanian bonds" },
             { icon: "🔥", text: "INIT is a top gainer" },
@@ -2596,7 +2622,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 return formatNumber(converted, 6);
             }
             if (currencyCode === 'ETH') {
-                return formatNumber(converted, 6);
+                return formatNumber(converted, 8);
             }
             if (currencyCode === 'BTC') {
                 return formatNumber(converted, 8);
@@ -2612,7 +2638,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 return `${formatNumber(convertUsdt(usdtValue, 'BNB'), 6)} BNB`;
             }
             if (currencyCode === 'ETH') {
-                return `${formatNumber(convertUsdt(usdtValue, 'ETH'), 6)} ETH`;
+                return `${formatNumber(convertUsdt(usdtValue, 'ETH'), 8)} ETH`;
             }
             if (currencyCode === 'BTC') {
                 return `${formatNumber(convertUsdt(usdtValue, 'BTC'), 8)} BTC`;
@@ -2637,7 +2663,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 return `${sign}${absProfit.toFixed(8)} ETH (${pctStr}%)`;
             }
             if (currencyCode === 'BTC') {
-                return `${sign}${absProfit.toFixed(10)} BTC (${pctStr}%)`;
+                return `${sign}${absProfit.toFixed(8)} BTC (${pctStr}%)`;
             }
             return `${sign}${absProfit.toFixed(8)} USDT (${pctStr}%)`;
         }
@@ -2702,6 +2728,16 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
         function selectCurrency(code) {
             selectedCurrency = CURRENCY_ORDER.includes(code) ? code : 'USDT';
+            
+            // Instantly save to LocalStorage so refresh remembers it
+            try {
+                localStorage.setItem(SAVED_CURRENCY_STORAGE_KEY, selectedCurrency);
+            } catch (_e) {}
+
+            // Save to database via background endpoint
+            fetch(`${window.location.pathname}?api=update_currency&currency=${encodeURIComponent(selectedCurrency)}`)
+                .catch(() => {});
+
             const menu = document.getElementById('currencyDropdownMenu');
             if (menu) menu.classList.add('hidden');
             renderBalanceState();
@@ -3187,17 +3223,11 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
             const formattedNumber = formatBalanceNumber(currentUsdtBalance, selectedCurrency);
             const formattedPnl = formatPnlString(selectedCurrency);
-            const kesEquivalent = `≈ KSh${formatNumber(currentUsdtBalance * kesPerUsdt, 2)}`;
-            let secondaryEquivalent = kesEquivalent;
-
+            
+            // Format approximate sub-label cleanly without rate annotations
+            let secondaryEquivalent = `=KSh${formatNumber(currentUsdtBalance * kesPerUsdt, 2)}`;
             if (selectedCurrency === 'KES') {
-                secondaryEquivalent = `≈ ${formatNumber(currentUsdtBalance, 2)} USDT`;
-            } else if (selectedCurrency === 'BTC') {
-                secondaryEquivalent = `≈ ${formatNumber(currentUsdtBalance, 2)} USDT (@ $${formatNumber(btcPriceUsdt, 2)})`;
-            } else if (selectedCurrency === 'ETH') {
-                secondaryEquivalent = `≈ ${formatNumber(currentUsdtBalance, 2)} USDT (@ $${formatNumber(ethPriceUsdt, 2)})`;
-            } else if (selectedCurrency === 'BNB') {
-                secondaryEquivalent = `≈ ${formatNumber(currentUsdtBalance, 2)} USDT (@ $${formatNumber(bnbPriceUsdt, 2)})`;
+                secondaryEquivalent = `=${formatNumber(currentUsdtBalance, 2)} USDT`;
             }
 
             if (homeTotalEl) homeTotalEl.textContent = formattedNumber;
@@ -3553,4 +3583,3 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 </body>
 </html>
 <?php ob_end_flush(); ?>
-
