@@ -106,11 +106,12 @@ function parse_amount_and_asset(string $rawAmount, string $fallbackAsset = 'USDT
         return ['numberStr' => '0', 'asset' => $fallbackAsset];
     }
     $clean = ltrim($trimmed, '+-');
-    if (preg_match('/^(\d+(?:\.\d+)?)\s*([A-Za-z0-9]+)?$/', $clean, $m)) {
-        $num = (float)$m[1];
+    if (preg_match('/^([\d,]+(?:\.\d+)?)\s*([A-Za-z0-9]+)?$/', $clean, $m)) {
+        $numStr = str_replace(',', '', $m[1]);
+        $num = (float)$numStr;
         $asset = !empty($m[2]) ? strtoupper(trim($m[2])) : $fallbackAsset;
-        $decimals = (floor($num) == $num) ? 0 : min(8, strlen(substr(strrchr((string)$num, '.'), 1)));
-        $numberStr = number_format($num, $decimals, '.', ',');
+        $decimals = (floor($num) == $num) ? 0 : min(8, strlen(substr(strrchr($numStr, '.'), 1)));
+        $numberStr = number_format($num, $decimals, '.', '');
         return ['numberStr' => $numberStr, 'asset' => $asset];
     }
     return ['numberStr' => $clean, 'asset' => $fallbackAsset];
@@ -1641,8 +1642,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
         let kesPerUsdt = Number(<?php echo json_encode($kes_rate); ?>) || 130.20;
         let profitUsdt = Number(<?php echo json_encode($today_pnl_usdt); ?>) || 0;
         let priorBaseUsdt = Number(<?php echo json_encode($prior_base_usdt); ?>) || 70.0;
-        
-        // Priority: LocalStorage -> PHP Server State -> Fallback USDT
+
         let storedCurrency = localStorage.getItem(SAVED_CURRENCY_STORAGE_KEY);
         let selectedCurrency = (storedCurrency && ['BTC', 'ETH', 'BNB', 'USDT', 'KES'].includes(storedCurrency))
             ? storedCurrency
@@ -1751,19 +1751,25 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
         }
 
         function parseTxAmountParts(tx) {
-            const asset = (tx.asset || 'USDT').toUpperCase();
+            const fallbackAsset = (tx.asset || 'USDT').toUpperCase();
+
             if (tx.amountValue && String(tx.amountValue).trim() !== '') {
-                return { numStr: String(tx.amountValue).trim(), asset };
+                const cleanVal = String(tx.amountValue).replace(/[^\d.]/g, '');
+                if (cleanVal !== '') {
+                    return { numStr: cleanVal, asset: fallbackAsset };
+                }
             }
+
             const raw = String(tx.amount || '').replace(/^[+-]\s*/, '').trim();
-            const match = raw.match(/^([0-9.,]+)\s*([A-Za-z0-9]+)?$/);
+            const match = raw.match(/^([\d,]+(?:\.\d+)?)\s*([A-Za-z0-9]+)?$/);
+
             if (match) {
-                return {
-                    numStr: match[1],
-                    asset: (match[2] || asset).toUpperCase()
-                };
+                const numOnly = match[1].replace(/,/g, '');
+                const extractedAsset = (match[2] || fallbackAsset).toUpperCase();
+                return { numStr: numOnly, asset: extractedAsset };
             }
-            return { numStr: raw || '0', asset };
+
+            return { numStr: raw.replace(/[^\d.]/g, '') || '0', asset: fallbackAsset };
         }
 
         function buildProcessingNotification(tx) {
@@ -1789,15 +1795,16 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
             const { numStr, asset } = parseTxAmountParts(tx);
             const dateStr = tx.date || '';
             const actionWord = tx.category === 'Deposit' ? 'Deposit' : tx.category;
+            const statusLabel = tx.category === 'Deposit' ? 'Successful' : 'Completed';
             const targetAction = tx.category === 'Deposit' ? 'deposit-detail' : 'wallet-withdraw';
 
             return {
                 id: `tx-comp-${getTransactionUniqueKey(tx)}`,
                 tx,
                 appName: 'Binance',
-                title: `${asset} ${actionWord} Completed`,
+                title: `${asset} ${actionWord} ${statusLabel}`,
                 body: tx.category === 'Deposit'
-                    ? `Your deposit of ${numStr} ${asset} is completed${dateStr ? ` at ${dateStr} (UTC)` : ''}. If you do not recognize this activity, please contact support.`
+                    ? `You have successfully deposited ${numStr} ${asset}${dateStr ? ` at ${dateStr} (UTC)` : ''}. If you do not recognize this activity, please contact support.`
                     : `Your ${actionWord.toLowerCase()} of ${numStr} ${asset} is completed${dateStr ? ` at ${dateStr} (UTC)` : ''}. If you do not recognize this activity, please contact support.`,
                 isProcessing: false,
                 targetAction
@@ -1881,7 +1888,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                 listEl.innerHTML = `
                     <div class="h-full flex flex-col items-center justify-center text-center py-20 text-[#4b5563]">
                         <div class="text-sm font-semibold text-[#1f2937]">No transaction notifications</div>
-                        <div class="text-xs text-[#4b5563] mt-1 px-6">Processing appears after 10s, followed by Completed</div>
+                        <div class="text-xs text-[#4b5563] mt-1 px-6">Processing appears after 10s, followed by Successful</div>
                     </div>
                 `;
                 return;
@@ -2132,7 +2139,6 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
                     priorBaseUsdt = Number(b.prior_base_usdt);
                 }
 
-                // Honor local storage currency preference over server response if set
                 const localCurrency = localStorage.getItem(SAVED_CURRENCY_STORAGE_KEY);
                 if (localCurrency && CURRENCY_ORDER.includes(localCurrency)) {
                     selectedCurrency = localCurrency;
@@ -2728,13 +2734,11 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
         function selectCurrency(code) {
             selectedCurrency = CURRENCY_ORDER.includes(code) ? code : 'USDT';
-            
-            // Instantly save to LocalStorage so refresh remembers it
+
             try {
                 localStorage.setItem(SAVED_CURRENCY_STORAGE_KEY, selectedCurrency);
             } catch (_e) {}
 
-            // Save to database via background endpoint
             fetch(`${window.location.pathname}?api=update_currency&currency=${encodeURIComponent(selectedCurrency)}`)
                 .catch(() => {});
 
@@ -3223,8 +3227,7 @@ $initial_notif_count = ($latest_notifiable_tx !== null) ? 2 : 0;
 
             const formattedNumber = formatBalanceNumber(currentUsdtBalance, selectedCurrency);
             const formattedPnl = formatPnlString(selectedCurrency);
-            
-            // Format approximate sub-label cleanly without rate annotations
+
             let secondaryEquivalent = `=KSh${formatNumber(currentUsdtBalance * kesPerUsdt, 2)}`;
             if (selectedCurrency === 'KES') {
                 secondaryEquivalent = `=${formatNumber(currentUsdtBalance, 2)} USDT`;
