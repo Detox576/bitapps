@@ -175,8 +175,8 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
   <meta name="theme-color" content="#1e1f22">
   <title>Google Messages</title>
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/jpeg" href="gmessages.jpg">
-  <link rel="apple-touch-icon" href="gmessages.jpg">
+  <link rel="icon" type="image/jpeg" href="/gmessages.jpg">
+  <link rel="apple-touch-icon" href="/gmessages.jpg">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -256,7 +256,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <div class="flex flex-col justify-between h-full w-full px-6 py-10 text-white" style="background-color: var(--bg-app);">
       <div class="mt-6 text-center">
         <div class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-blue-600/30 mb-5 overflow-hidden bg-[#1a73e8]">
-          <img src="gmessages.jpg" alt="Google Messages" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
+          <img src="/gmessages.jpg" alt="Google Messages" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
         </div>
         <h1 class="text-2xl font-medium tracking-tight text-white">Google Messages</h1>
         <p class="text-sm text-[#8e9099] mt-1.5">Sign in with your Bitrex Exchange wallet credentials to sync M-PESA withdrawal alerts</p>
@@ -305,8 +305,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
 
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
-    <!-- Badge shows gmessages.jpg ("M" section)    -->
-    <!-- Picture area shows messages.jpg            -->
+    <!-- No messages.jpg inside notification        -->
     <!-- ========================================== -->
     <?php if ($showRecentNotification && $latestTx): ?>
     <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-transform duration-200 ease-out cursor-grab active:cursor-grabbing">
@@ -319,9 +318,8 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
               <path d="M4 20c0-3.866 3.582-7 8-7s8 3.134 8 7" />
             </svg>
           </div>
-          <!-- "M" Badge Section -> displays gmessages.jpg -->
           <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold flex items-center justify-center shadow overflow-hidden">
-            <img src="gmessages.jpg" alt="M" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.remove(); this.parentElement.textContent='M';">
+            <img src="/gmessages.jpg" alt="M" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.remove(); this.parentElement.textContent='M';">
           </div>
         </div>
 
@@ -354,12 +352,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
             <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE 1279278 on <?php echo htmlspecialchars($latestTx['date_short']); ?> at <?php echo htmlspecialchars($latestTx['time_12h']); ?>. New M-PESA balance is Ksh<?php echo htmlspecialchars($latestTx['balance']); ?>. See all your balances now https://saf.cx/kWQpy.
           </p>
 
-          <!-- Picture section inside notification -> displays messages.jpg -->
-          <div class="mt-3 rounded-2xl overflow-hidden border border-white/10 bg-black/30">
-            <img src="messages.jpg" alt="M-PESA Message Picture" class="w-full max-h-36 object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x200/1b9a38/ffffff?text=messages.jpg';">
-          </div>
-
-          <div class="mt-3">
+          <div class="mt-4">
             <a href="https://saf.cx/kWQpy" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 transition px-3.5 py-1.5 rounded-full">
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48">
                 <circle cx="24" cy="24" r="22" fill="#fff"/>
@@ -553,22 +546,20 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
       
-      <div class="px-4 py-3.5 flex items-center justify-between shrink-0 border-b border-gray-800/20" style="background-color: var(--sheet-app);">
-        <div class="flex items-center gap-3">
-          <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)">
-            <i class="fa-solid fa-arrow-left text-lg"></i>
+      <!-- Exact Thread Header: Back Arrow + Grey Avatar + MPESA + 3-Dot Menu -->
+      <div class="px-3.5 py-3 flex items-center justify-between shrink-0" style="background-color: var(--sheet-app);">
+        <div class="flex items-center gap-3.5">
+          <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="Back">
+            <i class="fa-solid fa-arrow-left text-[19px]"></i>
           </button>
           <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
-            <i class="fa-solid fa-user text-lg"></i>
+            <i class="fa-solid fa-user text-[19px]"></i>
           </div>
-          <div>
-            <span class="font-medium text-lg tracking-wide block leading-tight" style="color: var(--title-app)">MPESA</span>
-            <span class="text-[11px] block" style="color: var(--muted-app)"><?php echo count($withdrawals); ?> withdrawal message(s)</span>
-          </div>
+          <span class="font-medium text-[19px] tracking-tight" style="color: var(--title-app)">MPESA</span>
         </div>
 
-        <button class="w-10 h-10 rounded-full flex items-center justify-center" style="color: var(--title-app)">
-          <i class="fa-solid fa-ellipsis-vertical text-lg"></i>
+        <button class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="More options">
+          <i class="fa-solid fa-ellipsis-vertical text-[18px]"></i>
         </button>
       </div>
 
@@ -606,9 +597,9 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
                 </div>
 
                 <?php if ($isTargetMessage): ?>
-                <!-- Picture section inside messages -> displays messages.jpg -->
+                <!-- messages.jpg inside the messages card -->
                 <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
-                  <img src="messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=messages.jpg';">
+                  <img src="/messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=messages.jpg';">
                   <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
                     <span class="font-semibold text-base leading-tight" style="color: var(--card-footer-title);">Fintech App</span>
                     <span class="text-xs mt-0.5" style="color: var(--card-footer-sub);">saf.cx</span>
