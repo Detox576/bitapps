@@ -69,6 +69,7 @@ $userFullName = '';
 $userPhone = '';
 $userEmail = '';
 $userInitial = 'A';
+$currentBalance = 563.41;
 
 // ==========================================
 // 4. FETCH LOGGED-IN USER'S WITHDRAWALS
@@ -76,7 +77,6 @@ $userInitial = 'A';
 if ($isLoggedIn) {
     $uid = (int) $_SESSION['user_id'];
 
-    // Fetch latest user profile + wallet balance
     $uStmt = $conn->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
     $uStmt->bind_param("i", $uid);
     $uStmt->execute();
@@ -84,13 +84,12 @@ if ($isLoggedIn) {
     $userRow = $uRes->fetch_assoc() ?: [];
     $uStmt->close();
 
-    $userFullName = strtoupper(trim($userRow['full_name'] ?? $userRow['username'] ?? $_SESSION['username'] ?? 'CLIENT'));
-    $userPhone    = trim($userRow['phone_number'] ?? $_SESSION['phone_number'] ?? '0700000000');
-    $userEmail    = trim($userRow['email'] ?? $_SESSION['email'] ?? 'user@bitrexadvanced.site');
-    $userInitial  = strtoupper(substr($userFullName, 0, 1)) ?: 'A';
+    $userFullName   = strtoupper(trim($userRow['full_name'] ?? $userRow['username'] ?? $_SESSION['username'] ?? 'CLIENT'));
+    $userPhone      = trim($userRow['phone_number'] ?? $_SESSION['phone_number'] ?? '0700000000');
+    $userEmail      = trim($userRow['email'] ?? $_SESSION['email'] ?? 'user@bitrexadvanced.site');
+    $userInitial    = strtoupper(substr($userFullName, 0, 1)) ?: 'A';
     $currentBalance = (float) ($userRow['balance'] ?? $userRow['wallet_balance'] ?? 563.41);
 
-    // Detect whether table is named `withdrawals` or `transactions`
     $targetTable = null;
     foreach (['withdrawals', 'withdrawal_requests', 'transactions'] as $candidate) {
         $chk = $conn->query("SHOW TABLES LIKE '$candidate'");
@@ -101,7 +100,6 @@ if ($isLoggedIn) {
     }
 
     if ($targetTable !== null) {
-        // Order newest first so the latest message appears in the notification & inbox preview
         $sql = ($targetTable === 'transactions')
             ? "SELECT * FROM transactions WHERE user_id = ? AND (type = 'withdrawal' OR type = 'withdraw') ORDER BY id DESC"
             : "SELECT * FROM `$targetTable` WHERE user_id = ? ORDER BY id DESC";
@@ -113,19 +111,20 @@ if ($isLoggedIn) {
             $wRes = $wStmt->get_result();
 
             while ($w = $wRes->fetch_assoc()) {
-                // Generate deterministic 10-char M-PESA receipt code if none stored in DB
                 $rawCode = $w['mpesa_code'] ?? $w['transaction_code'] ?? $w['reference'] ?? $w['ref_code'] ?? '';
                 if (empty($rawCode)) {
                     $rawCode = 'UL' . strtoupper(substr(md5('bitrex_' . ($w['id'] ?? rand())), 0, 8));
                 }
 
-                $amount = (float) ($w['amount'] ?? $w['withdrawal_amount'] ?? 0);
-                $recipientName = strtoupper(trim($w['account_name'] ?? $w['recipient_name'] ?? $userFullName));
+                $amount         = (float) ($w['amount'] ?? $w['withdrawal_amount'] ?? 0);
+                $recipientName  = strtoupper(trim($w['account_name'] ?? $w['recipient_name'] ?? $userFullName));
                 $recipientPhone = trim($w['phone_number'] ?? $w['mpesa_number'] ?? $userPhone);
-                $balAfter = isset($w['balance_after']) ? (float)$w['balance_after'] : $currentBalance;
+                $balAfter       = isset($w['balance_after']) ? (float)$w['balance_after'] : $currentBalance;
 
                 $rawDate = $w['created_at'] ?? $w['date'] ?? $w['timestamp'] ?? date('Y-m-d H:i:s');
                 $ts = strtotime($rawDate) ?: time();
+
+                $isRecent = (time() - $ts) <= 86400;
 
                 $withdrawals[] = [
                     'id'              => $w['id'] ?? 0,
@@ -134,9 +133,11 @@ if ($isLoggedIn) {
                     'recipient_name'  => $recipientName,
                     'recipient_phone' => $recipientPhone,
                     'balance'         => number_format($balAfter, 2),
-                    'date_short'      => date('j/n/y', $ts),      // e.g. 11/12/26
-                    'time_12h'        => date('g:i A', $ts),      // e.g. 8:57 AM
-                    'time_lower'      => date('g:i a', $ts),      // e.g. 8:57 am
+                    'date_short'      => date('j/n/y', $ts),
+                    'time_12h'        => date('g:i A', $ts),
+                    'time_lower'      => date('g:i a', $ts),
+                    'timestamp'       => $ts,
+                    'is_recent'       => $isRecent,
                     'status'          => strtolower($w['status'] ?? 'completed'),
                 ];
             }
@@ -145,8 +146,9 @@ if ($isLoggedIn) {
     }
 }
 
-// Latest withdrawal for top notification & inbox snippet
 $latestTx = $withdrawals[0] ?? null;
+$hasWithdrawals = ($latestTx !== null);
+$showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -158,7 +160,8 @@ $latestTx = $withdrawals[0] ?? null;
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#1e1f22">
   <title>Google Messages</title>
-  <link rel="manifest" href='data:application/manifest+json,{"name":"Google Messages","short_name":"Messages","start_url":".","display":"standalone","background_color":"#1e1f22","theme_color":"#1e1f22"}'>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/gmessages.jpg">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -219,6 +222,11 @@ $latestTx = $withdrawals[0] ?? null;
     .theme-dark .logo-dark { display: flex !important; }
     .theme-light .logo-light { display: flex !important; }
     .theme-light .logo-dark { display: none !important; }
+
+    #heads-up-notification {
+      touch-action: pan-y;
+      will-change: transform, opacity;
+    }
   </style>
 </head>
 <body class="flex justify-center items-start min-h-screen sm:p-4 sm:items-center overflow-x-hidden">
@@ -283,11 +291,10 @@ $latestTx = $withdrawals[0] ?? null;
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
     <!-- ========================================== -->
-    <?php if ($latestTx): ?>
-    <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-all duration-300 transform translate-y-0 opacity-100 cursor-pointer">
+    <?php if ($showRecentNotification && $latestTx): ?>
+    <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-transform duration-200 ease-out cursor-grab active:cursor-grabbing">
       
       <div class="flex items-start gap-3.5">
-        <!-- Left Squircle Contact Icon with Overlapping Google Messages Badge -->
         <div class="relative w-11 h-11 shrink-0 mt-0.5">
           <div class="w-11 h-11 rounded-[15px] bg-[#e5e5ea] flex items-center justify-center overflow-hidden shadow-inner">
             <svg class="w-7 h-7 text-[#9a9aa0] mt-1" viewBox="0 0 24 24" fill="currentColor">
@@ -300,15 +307,12 @@ $latestTx = $withdrawals[0] ?? null;
           </div>
         </div>
 
-        <!-- Middle Text Column -->
         <div class="flex-1 min-w-0">
           <div class="flex items-center justify-between">
-            <!-- Collapsed Header -->
             <div id="notif-header-collapsed" class="flex items-baseline gap-2">
               <span class="font-bold text-[15px] tracking-tight text-white">MPESA</span>
               <span class="text-[12px] text-white/60 font-normal"><?php echo htmlspecialchars($latestTx['time_lower']); ?></span>
             </div>
-            <!-- Expanded Header -->
             <div id="notif-header-expanded" class="hidden items-baseline gap-2">
               <span class="font-semibold text-[13.5px] tracking-tight text-white/90">Messages</span>
               <span class="text-[12.5px] text-white/60 font-normal"><?php echo htmlspecialchars($latestTx['time_lower']); ?></span>
@@ -324,18 +328,19 @@ $latestTx = $withdrawals[0] ?? null;
             MPESA
           </div>
 
-          <!-- Collapsed Notification Body -->
           <p id="notif-body-collapsed" class="text-[14.5px] leading-[1.32] text-white/95 font-normal mt-0.5 line-clamp-2">
-            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed.You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BIT...
+            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE...
           </p>
 
-          <!-- Expanded Full Notification Body -->
           <p id="notif-body-expanded" class="hidden text-[15px] leading-[1.36] text-white/95 font-normal mt-0.5">
-            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed.You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE 1279278 on <?php echo htmlspecialchars($latestTx['date_short']); ?> at <?php echo htmlspecialchars($latestTx['time_12h']); ?> New M-PESA balance is Ksh<?php echo htmlspecialchars($latestTx['balance']); ?>. See all your balances now https://saf.cx/kWQpy.
+            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE 1279278 on <?php echo htmlspecialchars($latestTx['date_short']); ?> at <?php echo htmlspecialchars($latestTx['time_12h']); ?>. New M-PESA balance is Ksh<?php echo htmlspecialchars($latestTx['balance']); ?>. See all your balances now https://saf.cx/kWQpy.
           </p>
 
-          <!-- "Open link" Chrome Pill Chip -->
-          <div class="mt-4">
+          <div class="mt-3 rounded-2xl overflow-hidden border border-white/10 bg-black/30">
+            <img src="messages.jpg" alt="M-PESA Withdrawal Image" class="w-full max-h-36 object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x200/1b9a38/ffffff?text=messages.jpg';">
+          </div>
+
+          <div class="mt-3">
             <a href="https://saf.cx/kWQpy" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 transition px-3.5 py-1.5 rounded-full">
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48">
                 <circle cx="24" cy="24" r="22" fill="#fff"/>
@@ -396,7 +401,32 @@ $latestTx = $withdrawals[0] ?? null;
       <!-- Rounded Bottom Sheet Container for Message List -->
       <div class="flex-1 rounded-t-[28px] overflow-y-auto px-4 pt-4 pb-24 flex flex-col gap-1 transition-colors duration-300" style="background-color: var(--sheet-app);">
         
-        <!-- Row 1: Safaricom -->
+        <?php if ($hasWithdrawals): ?>
+        <!-- MPESA First When a Withdrawal Has Been Made -->
+        <div id="btn-open-mpesa" class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/15 hover:bg-gray-500/10 cursor-pointer transition">
+          <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
+            <i class="fa-solid fa-user text-xl"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex justify-between items-baseline">
+              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
+              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">
+                <?php echo htmlspecialchars($latestTx['time_lower']); ?>
+              </span>
+            </div>
+            <div class="flex justify-between items-center mt-0.5">
+              <p class="text-[14px] leading-snug truncate pr-2" style="color: var(--title-app);">
+                <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE...
+              </p>
+              <span class="bg-[#1a73e8] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
+                <?php echo count($withdrawals); ?>
+              </span>
+            </div>
+          </div>
+        </div>
+        <?php endif; ?>
+
+        <!-- Safaricom -->
         <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
@@ -413,36 +443,25 @@ $latestTx = $withdrawals[0] ?? null;
           </div>
         </div>
 
-        <!-- Row 2: MPESA (Dynamic Latest Withdrawal Preview -> Opens Full Withdrawal Thread) -->
+        <?php if (!$hasWithdrawals): ?>
+        <!-- MPESA Fallback Position When No Withdrawal Exists -->
         <div id="btn-open-mpesa" class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/15 hover:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between items-baseline">
-              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
-              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">
-                <?php echo $latestTx ? htmlspecialchars($latestTx['time_lower']) : 'No withdrawals'; ?>
-              </span>
+              <span class="font-medium text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
+              <span class="text-xs shrink-0 ml-2" style="color: var(--muted-app);">No withdrawals</span>
             </div>
-            <div class="flex justify-between items-center mt-0.5">
-              <p class="text-[14px] leading-snug truncate pr-2" style="color: var(--title-app);">
-                <?php if ($latestTx): ?>
-                  <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE...
-                <?php else: ?>
-                  No withdrawal transactions recorded for <?php echo htmlspecialchars($userFullName); ?> yet.
-                <?php endif; ?>
-              </p>
-              <?php if (count($withdrawals) > 0): ?>
-                <span class="bg-[#1a73e8] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
-                  <?php echo count($withdrawals); ?>
-                </span>
-              <?php endif; ?>
-            </div>
+            <p class="text-[14px] leading-snug truncate mt-0.5" style="color: var(--subtext-app);">
+              No withdrawal transactions recorded for <?php echo htmlspecialchars($userFullName); ?> yet.
+            </p>
           </div>
         </div>
+        <?php endif; ?>
 
-        <!-- Row 3: deriv -->
+        <!-- deriv -->
         <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full bg-[#7ec8f2] text-white font-normal text-xl flex items-center justify-center shrink-0">
             D
@@ -459,7 +478,7 @@ $latestTx = $withdrawals[0] ?? null;
           </div>
         </div>
 
-        <!-- Row 4: SAFARICOM -->
+        <!-- SAFARICOM -->
         <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
@@ -473,7 +492,7 @@ $latestTx = $withdrawals[0] ?? null;
           </div>
         </div>
 
-        <!-- Row 5: 20836 -->
+        <!-- 20836 -->
         <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
@@ -516,7 +535,6 @@ $latestTx = $withdrawals[0] ?? null;
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
       
-      <!-- Top Header Navigation Bar -->
       <div class="px-4 py-3.5 flex items-center justify-between shrink-0 border-b border-gray-800/20" style="background-color: var(--sheet-app);">
         <div class="flex items-center gap-3">
           <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)">
@@ -536,7 +554,6 @@ $latestTx = $withdrawals[0] ?? null;
         </button>
       </div>
 
-      <!-- Dynamic Messages Thread Scroll View (Chronological: oldest top -> newest bottom) -->
       <div id="thread-scroll-area" class="flex-1 overflow-y-auto px-3 pt-3 pb-4 flex flex-col gap-5">
         
         <?php if (empty($withdrawals)): ?>
@@ -549,33 +566,26 @@ $latestTx = $withdrawals[0] ?? null;
           </div>
         <?php else: ?>
           <?php
-            // Reverse so oldest appears first and newest appears at the bottom like real SMS
             $orderedWithdrawals = array_reverse($withdrawals);
             $totalCount = count($orderedWithdrawals);
           ?>
           <?php foreach ($orderedWithdrawals as $idx => $tx): ?>
             <?php $isLast = ($idx === $totalCount - 1); ?>
 
-            <!-- Date Pill Separator -->
             <div class="text-center">
               <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="color: var(--muted-app);">
                 <?php echo htmlspecialchars($tx['date_short'] . ' • ' . $tx['time_12h']); ?>
               </span>
             </div>
 
-            <!-- Attached Message & Link Preview Wrapper -->
             <div class="flex items-center gap-2 w-[85%] self-start">
-              
-              <!-- Unified Message Bubble & Attached Rich Preview Card -->
               <div class="flex-1 flex flex-col rounded-[22px] overflow-hidden shadow-sm" style="background-color: var(--bubble-bg);">
                 
-                <!-- Dynamic M-PESA SMS Content Text -->
                 <div class="px-4 py-3.5 text-[16px] leading-[1.38] font-normal select-text" style="color: var(--title-app);">
                   <?php echo htmlspecialchars($tx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($tx['amount']); ?> from BITREX EXCHANGE 1279278 for <?php echo htmlspecialchars($tx['recipient_name']); ?> <a href="tel:<?php echo htmlspecialchars($tx['recipient_phone']); ?>" class="underline underline-offset-2 font-medium" style="color: var(--title-app);"><?php echo htmlspecialchars($tx['recipient_phone']); ?></a> on <span class="underline underline-offset-2 font-medium"><?php echo htmlspecialchars($tx['date_short']); ?> at <?php echo htmlspecialchars($tx['time_12h']); ?>.</span> New M-PESA balance is Ksh<?php echo htmlspecialchars($tx['balance']); ?>. Transaction cost, Ksh0.00. Amount you can transact within the day is 498,785.00. See all your balances now <a href="https://saf.cx/kWQpy" target="_blank" class="underline underline-offset-2 break-all" style="color: var(--title-app);">https://saf.cx/kWQpy</a>
                 </div>
 
                 <?php if ($isLast): ?>
-                <!-- Attached Safaricom Rich Link Card on Latest Message -->
                 <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
                   <img src="messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=Safaricom+M-PESA';">
                   <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
@@ -587,7 +597,6 @@ $latestTx = $withdrawals[0] ?? null;
 
               </div>
 
-              <!-- Circular Double-Arrow Forward Button -->
               <button class="w-10 h-10 rounded-full border flex items-center justify-center transition shrink-0 self-center active:scale-95" style="border-color: var(--forward-border); color: var(--forward-icon);" aria-label="Forward message">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M13 7l5 5-5 5" />
@@ -602,7 +611,6 @@ $latestTx = $withdrawals[0] ?? null;
 
       </div>
 
-      <!-- Bottom Reply Notice Bar -->
       <div class="px-3 pt-2 pb-4 shrink-0" style="background-color: var(--sheet-app);">
         <div class="rounded-[26px] py-3.5 px-5 text-[15px] leading-snug flex items-center justify-between" style="background-color: var(--bubble-bg); color: var(--subtext-app);">
           <span>Sender can't accept replies. Contact them directly. <a href="#" class="underline font-medium text-[#2563eb] dark:text-blue-400">Learn more</a></span>
@@ -663,6 +671,14 @@ $latestTx = $withdrawals[0] ?? null;
   </div>
 
   <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    const isRecentNotification = <?php echo $showRecentNotification ? 'true' : 'false'; ?>;
+
     const viewInbox = document.getElementById('view-inbox');
     const viewThread = document.getElementById('view-thread');
     const btnOpenMpesa = document.getElementById('btn-open-mpesa');
@@ -682,6 +698,11 @@ $latestTx = $withdrawals[0] ?? null;
     const btnTriggerNotif = document.getElementById('btn-trigger-notif');
 
     let isNotifExpanded = false;
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swipeCurrentX = 0;
+    let isSwiping = false;
+    let didSwipeDismiss = false;
 
     function openMpesaThread() {
       if (!viewInbox || !viewThread) return;
@@ -696,6 +717,7 @@ $latestTx = $withdrawals[0] ?? null;
 
     function setNotificationExpanded(expand) {
       isNotifExpanded = expand;
+      if (!notifHeaderCollapsed) return;
       if (expand) {
         notifHeaderCollapsed.classList.add('hidden');
         notifHeaderExpanded.classList.remove('hidden');
@@ -717,21 +739,81 @@ $latestTx = $withdrawals[0] ?? null;
       }
     }
 
+    function dismissNotificationSideways(direction = 1) {
+      if (!headsUpNotif) return;
+      headsUpNotif.style.transition = 'transform 220ms ease-out, opacity 220ms ease-out';
+      headsUpNotif.style.transform = `translateX(${direction * 115}%)`;
+      headsUpNotif.style.opacity = '0';
+      headsUpNotif.classList.add('pointer-events-none');
+      setTimeout(() => {
+        headsUpNotif.classList.add('hidden');
+      }, 220);
+    }
+
     function hideNotification() {
       if (!headsUpNotif) return;
-      headsUpNotif.classList.add('-translate-y-full', 'opacity-0', 'pointer-events-none');
-      headsUpNotif.classList.remove('translate-y-0', 'opacity-100');
+      headsUpNotif.classList.add('hidden', 'pointer-events-none');
     }
 
     function showNotification() {
-      if (!headsUpNotif) return;
+      if (!headsUpNotif || !isRecentNotification) return;
       setNotificationExpanded(false);
-      headsUpNotif.classList.remove('-translate-y-full', 'opacity-0', 'pointer-events-none');
-      headsUpNotif.classList.add('translate-y-0', 'opacity-100');
+      headsUpNotif.classList.remove('hidden', 'pointer-events-none');
+      headsUpNotif.style.transition = 'none';
+      headsUpNotif.style.transform = 'translateX(0px)';
+      headsUpNotif.style.opacity = '1';
     }
 
     if (headsUpNotif) {
-      headsUpNotif.addEventListener('click', () => {
+      headsUpNotif.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('a, button')) return;
+        isSwiping = true;
+        didSwipeDismiss = false;
+        swipeStartX = e.clientX;
+        swipeStartY = e.clientY;
+        swipeCurrentX = 0;
+        headsUpNotif.style.transition = 'none';
+        headsUpNotif.setPointerCapture(e.pointerId);
+      });
+
+      headsUpNotif.addEventListener('pointermove', (e) => {
+        if (!isSwiping) return;
+        const dx = e.clientX - swipeStartX;
+        const dy = e.clientY - swipeStartY;
+
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 6) {
+          swipeCurrentX = dx;
+          const opacity = Math.max(0, 1 - Math.abs(dx) / 220);
+          headsUpNotif.style.transform = `translateX(${dx}px)`;
+          headsUpNotif.style.opacity = String(opacity);
+        }
+      });
+
+      headsUpNotif.addEventListener('pointerup', (e) => {
+        if (!isSwiping) return;
+        isSwiping = false;
+        if (headsUpNotif.hasPointerCapture(e.pointerId)) {
+          headsUpNotif.releasePointerCapture(e.pointerId);
+        }
+
+        if (Math.abs(swipeCurrentX) > 80) {
+          didSwipeDismiss = true;
+          const dir = swipeCurrentX > 0 ? 1 : -1;
+          dismissNotificationSideways(dir);
+        } else {
+          headsUpNotif.style.transition = 'transform 180ms ease-out, opacity 180ms ease-out';
+          headsUpNotif.style.transform = 'translateX(0px)';
+          headsUpNotif.style.opacity = '1';
+        }
+        swipeCurrentX = 0;
+      });
+
+      headsUpNotif.addEventListener('click', (e) => {
+        if (didSwipeDismiss) {
+          didSwipeDismiss = false;
+          return;
+        }
+        if (e.target.closest('a, button')) return;
         hideNotification();
         openMpesaThread();
       });
@@ -740,7 +822,7 @@ $latestTx = $withdrawals[0] ?? null;
     if (btnMarkRead) {
       btnMarkRead.addEventListener('click', (e) => {
         e.stopPropagation();
-        hideNotification();
+        dismissNotificationSideways(1);
       });
     }
 
