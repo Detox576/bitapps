@@ -63,13 +63,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
     }
 }
 
+function pickFirstNumeric(array $row, array $keys, ?float $fallback = null): ?float {
+    foreach ($keys as $key) {
+        if (array_key_exists($key, $row) && $row[$key] !== null && $row[$key] !== '') {
+            $cleaned = preg_replace('/[^0-9.\-]/', '', (string) $row[$key]);
+            if (is_numeric($cleaned)) {
+                return (float) $cleaned;
+            }
+        }
+    }
+    return $fallback;
+}
+
 $isLoggedIn = isset($_SESSION['user_id']);
 $withdrawals = [];
 $userFullName = '';
 $userPhone = '';
 $userEmail = '';
 $userInitial = 'A';
-$currentBalance = 563.41;
+$currentBalance = 0.00;
 
 // ==========================================
 // 4. FETCH LOGGED-IN USER'S WITHDRAWALS
@@ -88,7 +100,7 @@ if ($isLoggedIn) {
     $userPhone      = trim($userRow['phone_number'] ?? $_SESSION['phone_number'] ?? '0700000000');
     $userEmail      = trim($userRow['email'] ?? $_SESSION['email'] ?? 'user@bitrexadvanced.site');
     $userInitial    = strtoupper(substr($userFullName, 0, 1)) ?: 'A';
-    $currentBalance = (float) ($userRow['balance'] ?? $userRow['wallet_balance'] ?? 563.41);
+    $currentBalance = pickFirstNumeric($userRow, ['mpesa_balance', 'balance', 'wallet_balance', 'available_balance'], 0.00) ?? 0.00;
 
     $targetTable = null;
     foreach (['withdrawals', 'withdrawal_requests', 'transactions'] as $candidate) {
@@ -118,10 +130,15 @@ if ($isLoggedIn) {
                     $rawCode = 'UL' . strtoupper(substr(md5('bitrex_' . ($w['id'] ?? rand())), 0, 8));
                 }
 
-                $amount         = (float) ($w['amount'] ?? $w['withdrawal_amount'] ?? 0);
+                $exactAmount = pickFirstNumeric($w, ['amount', 'withdrawal_amount', 'kes_amount', 'withdraw_amount'], 0.00) ?? 0.00;
+                $exactMpesaBalance = pickFirstNumeric(
+                    $w,
+                    ['mpesa_balance', 'new_mpesa_balance', 'new_balance', 'balance_after', 'remaining_balance', 'balance'],
+                    $currentBalance
+                ) ?? $currentBalance;
+
                 $recipientName  = strtoupper(trim($w['account_name'] ?? $w['recipient_name'] ?? $userFullName));
                 $recipientPhone = trim($w['phone_number'] ?? $w['mpesa_number'] ?? $userPhone);
-                $balAfter       = isset($w['balance_after']) ? (float)$w['balance_after'] : $currentBalance;
 
                 $rawDate = $w['created_at'] ?? $w['date'] ?? $w['timestamp'] ?? date('Y-m-d H:i:s');
                 $ts = strtotime($rawDate) ?: time();
@@ -131,10 +148,10 @@ if ($isLoggedIn) {
                 $withdrawals[] = [
                     'id'              => $w['id'] ?? 0,
                     'code'            => $rawCode,
-                    'amount'          => number_format($amount, 2),
+                    'amount'          => number_format($exactAmount, 2),
                     'recipient_name'  => $recipientName,
                     'recipient_phone' => $recipientPhone,
-                    'balance'         => number_format($balAfter, 2),
+                    'balance'         => number_format($exactMpesaBalance, 2),
                     'date_short'      => date('j/n/y', $ts),
                     'time_12h'        => date('g:i A', $ts),
                     'time_lower'      => date('g:i a', $ts),
@@ -194,6 +211,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     .theme-dark {
       --bg-app: #1e1f22;
       --sheet-app: #000000;
+      --header-thread-bg: #1e1f22;
       --title-app: #e3e2e6;
       --subtext-app: #c4c6d0;
       --muted-app: #8e9099;
@@ -215,6 +233,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     .theme-light {
       --bg-app: #e9eef6;
       --sheet-app: #f8fafc;
+      --header-thread-bg: #f8fafc;
       --title-app: #191c20;
       --subtext-app: #44474e;
       --muted-app: #74777f;
@@ -244,20 +263,24 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     }
 
     #thread-top-header {
-      display: flex !important;
+      display: flex;
       align-items: center;
       justify-content: space-between;
+      height: 60px;
       min-height: 60px;
-      width: 100%;
+      padding: 0 14px;
+      background-color: var(--header-thread-bg);
+      color: var(--title-app);
+      border-bottom: 1px solid var(--border-app);
       flex-shrink: 0;
-      z-index: 20;
+      z-index: 30;
     }
   </style>
 </head>
 <body class="flex justify-center items-start min-h-screen sm:p-4 sm:items-center overflow-x-hidden">
 
   <!-- Main Mobile Device Screen Shell -->
-  <div id="phone-container" class="theme-dark w-full max-w-[420px] min-h-screen sm:min-h-0 sm:h-[880px] flex flex-col overflow-hidden relative shadow-2xl sm:rounded-[36px] border-0 sm:border border-gray-800 transition-colors duration-300" style="background-color: var(--bg-app);">
+  <div id="phone-container" class="theme-dark w-full max-w-[420px] min-h-screen sm:min-h-0 sm:h-[880px] flex flex-col relative shadow-2xl sm:rounded-[36px] border-0 sm:border border-gray-800 transition-colors duration-300" style="background-color: var(--bg-app);">
 
     <?php if (!$isLoggedIn): ?>
     <!-- ========================================== -->
@@ -396,7 +419,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <!-- VIEW 1: GOOGLE MESSAGES INBOX              -->
     <!-- ========================================== -->
-    <div id="view-inbox" class="flex flex-col h-full w-full relative">
+    <div id="view-inbox" class="flex flex-col h-full w-full relative overflow-hidden">
       
       <div id="inbox-top-header" class="pt-16 pb-4 px-5 flex flex-col justify-between shrink-0 cursor-pointer" title="Tap to toggle fullscreen">
         <div class="flex justify-center items-center my-8">
@@ -553,21 +576,21 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <!-- VIEW 2: MPESA WITHDRAWAL MESSAGES THREAD    -->
     <!-- ========================================== -->
-    <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
+    <div id="view-thread" class="hidden flex-col h-full w-full relative overflow-hidden" style="background-color: var(--sheet-app);">
       
       <!-- Top Thread Header -->
-      <div id="thread-top-header" class="px-3.5 py-2.5 bg-[#f8fafc] text-[#191c20] border-b border-gray-200">
+      <div id="thread-top-header">
         <div class="flex items-center gap-3.5">
-          <button id="btn-back" type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="Back">
+          <button id="btn-back" type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="Back">
             <i class="fa-solid fa-arrow-left text-[19px]"></i>
           </button>
-          <div class="w-10 h-10 rounded-full bg-[#e5e7eb] text-[#9ca3af] flex items-center justify-center shrink-0">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-[18px]"></i>
           </div>
-          <span class="font-semibold text-[18px] tracking-tight text-[#191c20]">MPESA</span>
+          <span class="font-semibold text-[18px] tracking-tight" style="color: var(--title-app)">MPESA</span>
         </div>
 
-        <button type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="More options">
+        <button type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="More options">
           <i class="fa-solid fa-ellipsis-vertical text-[18px]"></i>
         </button>
       </div>
