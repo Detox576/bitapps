@@ -1,5 +1,4 @@
-
-const CACHE_NAME = 'bitrex-messages-v1';
+const CACHE_NAME = 'bitrex-messages-v2';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/gmessages.jpg',
@@ -30,8 +29,6 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-
-  // Always network-first for PHP pages so session & database withdrawals stay fresh
   if (url.pathname.endsWith('.php') || event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).catch(() => caches.match(event.request))
@@ -39,7 +36,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static media/manifest
   event.respondWith(
     caches.match(event.request).then((cached) => {
       return cached || fetch(event.request).then((response) => {
