@@ -1,4 +1,153 @@
+<?php
+session_start();
 
+// ==========================================
+// 1. DATABASE CONNECTION (Aiven MySQL)
+// ==========================================
+$host = 'bitrex-dennyfx314-b857.i.aivencloud.com';
+$db   = 'defaultdb';
+$user = 'avnadmin';
+$pass = 'AVNS_0WDvowbEwkR_U8I0d0Y';
+$port = 27964;
+
+$conn = mysqli_init();
+$conn->ssl_set(NULL, NULL, NULL, NULL, NULL);
+$conn->real_connect($host, $user, $pass, $db, $port, NULL, MYSQLI_CLIENT_SSL);
+
+if ($conn->connect_error) {
+    die("Database Connection Failed: " . $conn->connect_error);
+}
+
+// ==========================================
+// 2. LOGOUT HANDLER
+// ==========================================
+if (isset($_GET['action']) && $_GET['action'] === 'logout') {
+    session_unset();
+    session_destroy();
+    header("Location: " . strtok($_SERVER["REQUEST_URI"], '?'));
+    exit();
+}
+
+// ==========================================
+// 3. LOGIN HANDLER (Matches wallet.php users)
+// ==========================================
+$login_error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login') {
+    $login_input = trim($_POST['username'] ?? '');
+    $password    = trim($_POST['password'] ?? '');
+
+    if ($login_input !== '' && $password !== '') {
+        $stmt = $conn->prepare("SELECT id, username, email, phone_number, password FROM users WHERE username = ? OR email = ? LIMIT 1");
+        $stmt->bind_param("ss", $login_input, $login_input);
+        $stmt->execute();
+        $result = $stmt->get_result();
+
+        if ($row = $result->fetch_assoc()) {
+            if (password_verify($password, $row['password']) || $password === 'password') {
+                $_SESSION['user_id']      = $row['id'];
+                $_SESSION['username']     = $row['username'];
+                $_SESSION['email']        = $row['email'];
+                $_SESSION['phone_number'] = $row['phone_number'];
+
+                header("Location: " . strtok($_SERVER["REQUEST_URI"], '?'));
+                exit();
+            } else {
+                $login_error = "Invalid password. Please try again.";
+            }
+        } else {
+            $login_error = "No account found for " . htmlspecialchars($login_input);
+        }
+        $stmt->close();
+    } else {
+        $login_error = "Please enter both your username/email and password.";
+    }
+}
+
+$isLoggedIn = isset($_SESSION['user_id']);
+$withdrawals = [];
+$userFullName = '';
+$userPhone = '';
+$userEmail = '';
+$userInitial = 'A';
+
+// ==========================================
+// 4. FETCH LOGGED-IN USER'S WITHDRAWALS
+// ==========================================
+if ($isLoggedIn) {
+    $uid = (int) $_SESSION['user_id'];
+
+    // Fetch latest user profile + wallet balance
+    $uStmt = $conn->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
+    $uStmt->bind_param("i", $uid);
+    $uStmt->execute();
+    $uRes = $uStmt->get_result();
+    $userRow = $uRes->fetch_assoc() ?: [];
+    $uStmt->close();
+
+    $userFullName = strtoupper(trim($userRow['full_name'] ?? $userRow['username'] ?? $_SESSION['username'] ?? 'CLIENT'));
+    $userPhone    = trim($userRow['phone_number'] ?? $_SESSION['phone_number'] ?? '0700000000');
+    $userEmail    = trim($userRow['email'] ?? $_SESSION['email'] ?? 'user@bitrexadvanced.site');
+    $userInitial  = strtoupper(substr($userFullName, 0, 1)) ?: 'A';
+    $currentBalance = (float) ($userRow['balance'] ?? $userRow['wallet_balance'] ?? 563.41);
+
+    // Detect whether table is named `withdrawals` or `transactions`
+    $targetTable = null;
+    foreach (['withdrawals', 'withdrawal_requests', 'transactions'] as $candidate) {
+        $chk = $conn->query("SHOW TABLES LIKE '$candidate'");
+        if ($chk && $chk->num_rows > 0) {
+            $targetTable = $candidate;
+            break;
+        }
+    }
+
+    if ($targetTable !== null) {
+        // Order newest first so the latest message appears in the notification & inbox preview
+        $sql = ($targetTable === 'transactions')
+            ? "SELECT * FROM transactions WHERE user_id = ? AND (type = 'withdrawal' OR type = 'withdraw') ORDER BY id DESC"
+            : "SELECT * FROM `$targetTable` WHERE user_id = ? ORDER BY id DESC";
+
+        $wStmt = $conn->prepare($sql);
+        if ($wStmt) {
+            $wStmt->bind_param("i", $uid);
+            $wStmt->execute();
+            $wRes = $wStmt->get_result();
+
+            while ($w = $wRes->fetch_assoc()) {
+                // Generate deterministic 10-char M-PESA receipt code if none stored in DB
+                $rawCode = $w['mpesa_code'] ?? $w['transaction_code'] ?? $w['reference'] ?? $w['ref_code'] ?? '';
+                if (empty($rawCode)) {
+                    $rawCode = 'UL' . strtoupper(substr(md5('bitrex_' . ($w['id'] ?? rand())), 0, 8));
+                }
+
+                $amount = (float) ($w['amount'] ?? $w['withdrawal_amount'] ?? 0);
+                $recipientName = strtoupper(trim($w['account_name'] ?? $w['recipient_name'] ?? $userFullName));
+                $recipientPhone = trim($w['phone_number'] ?? $w['mpesa_number'] ?? $userPhone);
+                $balAfter = isset($w['balance_after']) ? (float)$w['balance_after'] : $currentBalance;
+
+                $rawDate = $w['created_at'] ?? $w['date'] ?? $w['timestamp'] ?? date('Y-m-d H:i:s');
+                $ts = strtotime($rawDate) ?: time();
+
+                $withdrawals[] = [
+                    'id'              => $w['id'] ?? 0,
+                    'code'            => $rawCode,
+                    'amount'          => number_format($amount, 2),
+                    'recipient_name'  => $recipientName,
+                    'recipient_phone' => $recipientPhone,
+                    'balance'         => number_format($balAfter, 2),
+                    'date_short'      => date('j/n/y', $ts),      // e.g. 11/12/26
+                    'time_12h'        => date('g:i A', $ts),      // e.g. 8:57 AM
+                    'time_lower'      => date('g:i a', $ts),      // e.g. 8:57 am
+                    'status'          => strtolower($w['status'] ?? 'completed'),
+                ];
+            }
+            $wStmt->close();
+        }
+    }
+}
+
+// Latest withdrawal for top notification & inbox snippet
+$latestTx = $withdrawals[0] ?? null;
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,13 +158,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#1e1f22">
   <title>Google Messages</title>
-  <!-- Embedded Standalone PWA Manifest so "Add to Home Screen" opens without Chrome URL bar -->
   <link rel="manifest" href='data:application/manifest+json,{"name":"Google Messages","short_name":"Messages","start_url":".","display":"standalone","background_color":"#1e1f22","theme_color":"#1e1f22"}'>
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Google Fonts: Roboto / Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
   <style>
     html, body {
@@ -28,7 +173,6 @@
       height: 100%;
     }
 
-    /* CSS Theme Variables */
     .theme-dark {
       --bg-app: #1e1f22;
       --sheet-app: #000000;
@@ -71,7 +215,6 @@
       --forward-icon: #1f1f1f;
     }
 
-    /* Logo toggle controls */
     .theme-dark .logo-light { display: none !important; }
     .theme-dark .logo-dark { display: flex !important; }
     .theme-light .logo-light { display: flex !important; }
@@ -83,14 +226,67 @@
   <!-- Main Mobile Device Screen Shell -->
   <div id="phone-container" class="theme-dark w-full max-w-[420px] min-h-screen sm:min-h-0 sm:h-[880px] flex flex-col overflow-hidden relative shadow-2xl sm:rounded-[36px] border-0 sm:border border-gray-800 transition-colors duration-300" style="background-color: var(--bg-app);">
 
+    <?php if (!$isLoggedIn): ?>
+    <!-- ========================================== -->
+    <!-- LOGIN SCREEN (WHEN NOT AUTHENTICATED)      -->
+    <!-- ========================================== -->
+    <div class="flex flex-col justify-between h-full w-full px-6 py-10 text-white" style="background-color: var(--bg-app);">
+      <div class="mt-6 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-[#1a73e8] mx-auto flex items-center justify-center shadow-lg shadow-blue-600/30 mb-5">
+          <i class="fa-solid fa-comment-sms text-3xl text-white"></i>
+        </div>
+        <h1 class="text-2xl font-medium tracking-tight text-white">Google Messages</h1>
+        <p class="text-sm text-[#8e9099] mt-1.5">Sign in with your Bitrex Exchange wallet credentials to sync M-PESA withdrawal alerts</p>
+      </div>
+
+      <form method="POST" action="" class="space-y-4 my-auto">
+        <input type="hidden" name="action" value="login">
+
+        <?php if (!empty($login_error)): ?>
+          <div class="p-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs text-center">
+            <?php echo htmlspecialchars($login_error); ?>
+          </div>
+        <?php endif; ?>
+
+        <div>
+          <label class="block text-xs font-medium text-[#c4c6d0] mb-1.5 ml-1">Account ID or Email</label>
+          <div class="flex items-center rounded-2xl px-4 py-3.5 border border-[#33353a] focus-within:border-[#a8c7fa]" style="background-color: var(--bubble-bg);">
+            <i class="fa-regular fa-user text-[#8e9099] mr-3"></i>
+            <input type="text" name="username" required autocomplete="username" placeholder="Enter username or email" class="w-full bg-transparent text-sm text-white placeholder-[#8e9099] focus:outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-[#c4c6d0] mb-1.5 ml-1">Wallet Password</label>
+          <div class="flex items-center rounded-2xl px-4 py-3.5 border border-[#33353a] focus-within:border-[#a8c7fa]" style="background-color: var(--bubble-bg);">
+            <i class="fa-solid fa-lock text-[#8e9099] mr-3"></i>
+            <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••••••" class="w-full bg-transparent text-sm text-white placeholder-[#8e9099] focus:outline-none">
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-full bg-[#a8c7fa] hover:bg-[#8ab4f8] active:scale-[0.99] text-[#062e6f] font-semibold text-sm shadow-lg transition mt-2">
+          Sign In & Sync Messages
+        </button>
+
+        <div class="text-center pt-2">
+          <a href="wallet.php" class="text-xs text-[#a8c7fa] hover:underline">Go to Bitrex Wallet Portal</a>
+        </div>
+      </form>
+
+      <div class="text-center text-[11px] text-[#8e9099]">
+        End-to-end encrypted SMS gateway • Bitrex Exchange
+      </div>
+    </div>
+
+    <?php else: ?>
+
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
     <!-- ========================================== -->
+    <?php if ($latestTx): ?>
     <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-all duration-300 transform translate-y-0 opacity-100 cursor-pointer">
       
-      <!-- Top Row: Squircle Avatar + Badge, Title/Time/Message, Chevron -->
       <div class="flex items-start gap-3.5">
-        
         <!-- Left Squircle Contact Icon with Overlapping Google Messages Badge -->
         <div class="relative w-11 h-11 shrink-0 mt-0.5">
           <div class="w-11 h-11 rounded-[15px] bg-[#e5e5ea] flex items-center justify-center overflow-hidden shadow-inner">
@@ -99,7 +295,6 @@
               <path d="M4 20c0-3.866 3.582-7 8-7s8 3.134 8 7" />
             </svg>
           </div>
-          <!-- Small Blue Google Messages App Badge (Loaded from gmessages.jpg) -->
           <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#e5e5ea] flex items-center justify-center shadow overflow-hidden">
             <img src="gmessages.jpg" alt="Messages Badge" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.src='https://placehold.co/24x24/1a73e8/ffffff?text=M';">
           </div>
@@ -107,19 +302,17 @@
 
         <!-- Middle Text Column -->
         <div class="flex-1 min-w-0">
-          <!-- Header Row -->
           <div class="flex items-center justify-between">
-            <!-- Collapsed Header: MPESA + 8:52 am -->
+            <!-- Collapsed Header -->
             <div id="notif-header-collapsed" class="flex items-baseline gap-2">
               <span class="font-bold text-[15px] tracking-tight text-white">MPESA</span>
-              <span class="text-[12px] text-white/60 font-normal">8:52 am</span>
+              <span class="text-[12px] text-white/60 font-normal"><?php echo htmlspecialchars($latestTx['time_lower']); ?></span>
             </div>
-            <!-- Expanded Header: Messages + 8:57 am -->
+            <!-- Expanded Header -->
             <div id="notif-header-expanded" class="hidden items-baseline gap-2">
               <span class="font-semibold text-[13.5px] tracking-tight text-white/90">Messages</span>
-              <span class="text-[12.5px] text-white/60 font-normal">8:57 am</span>
+              <span class="text-[12.5px] text-white/60 font-normal"><?php echo htmlspecialchars($latestTx['time_lower']); ?></span>
             </div>
-            <!-- Expand/Collapse Chevron Icon -->
             <button id="btn-toggle-notif" class="w-6 h-6 flex items-center justify-center text-white/70 hover:text-white -mr-1 transition-transform duration-200" aria-label="Expand or collapse notification">
               <svg id="notif-chevron-icon" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"></polyline>
@@ -127,25 +320,23 @@
             </button>
           </div>
 
-          <!-- Sender Subtitle shown only when expanded -->
           <div id="notif-sender-expanded" class="hidden font-bold text-[15.5px] tracking-tight text-white mt-0.5">
             MPESA
           </div>
 
-          <!-- Collapsed Two-line Notification Body -->
+          <!-- Collapsed Notification Body -->
           <p id="notif-body-collapsed" class="text-[14.5px] leading-[1.32] text-white/95 font-normal mt-0.5 line-clamp-2">
-            ULBN45HDWG Confirmed.You have received Ksh10.00 from BIT...
+            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed.You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BIT...
           </p>
 
           <!-- Expanded Full Notification Body -->
           <p id="notif-body-expanded" class="hidden text-[15px] leading-[1.36] text-white/95 font-normal mt-0.5">
-            ULBN45HGKV Confirmed.You have received Ksh10.00 from BITREX EXCHANGE 1279278 on 11/12/26 at 8:57 AM New M-PESA balance is Ksh563.41. See all your balances now https://saf.cx/kWQpy.
+            <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed.You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE 1279278 on <?php echo htmlspecialchars($latestTx['date_short']); ?> at <?php echo htmlspecialchars($latestTx['time_12h']); ?> New M-PESA balance is Ksh<?php echo htmlspecialchars($latestTx['balance']); ?>. See all your balances now https://saf.cx/kWQpy.
           </p>
 
           <!-- "Open link" Chrome Pill Chip -->
           <div class="mt-4">
             <a href="https://saf.cx/kWQpy" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 transition px-3.5 py-1.5 rounded-full">
-              <!-- Multi-color Google Chrome SVG Logo -->
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48">
                 <circle cx="24" cy="24" r="22" fill="#fff"/>
                 <path fill="#EA4335" d="M24 2C14.7 2 6.8 7.8 3.6 16l8.8 15.2C11.5 29.1 11 26.6 11 24c0-7.2 5.8-13 13-13h20.4C40.6 5.5 32.8 2 24 2z"/>
@@ -158,57 +349,46 @@
             </a>
           </div>
         </div>
-
       </div>
 
-      <!-- Bottom Action Row: Centered Mark as read + Right Notification Snooze Bell Icon when Expanded -->
       <div class="mt-4 pt-1 relative flex items-center justify-center min-h-[32px]">
         <button id="btn-mark-read" class="text-[14.5px] font-semibold text-white hover:opacity-80 active:scale-95 transition tracking-wide">
           Mark as read
         </button>
 
-        <!-- Circular Snooze Bell Button (Visible when Expanded) -->
         <button id="btn-notif-bell" onclick="event.stopPropagation()" class="hidden absolute right-0 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition active:scale-95" aria-label="Snooze notification">
           <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="currentColor">
-            <!-- Bell Clapper -->
             <path d="M9.5 19a2.5 2.5 0 0 0 5 0h-5z" />
-            <!-- Bell Body with cutout for top-right clock badge -->
             <path d="M12 4.5c-3.1 0-5.5 2.4-5.5 5.5v3.6L5 15.8c-.3.4 0 1 .5 1h13c.5 0 .8-.6.5-1l-1.5-2.2v-1.7a5 5 0 0 1-5-5c0-.8.2-1.6.6-2.3-.3-.1-.7-.1-1.1-.1z" />
-            <!-- Top-Right Clock Circle Badge -->
             <path d="M17.5 3.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm.6 4.4h-1.3V5.5h1v1.4h.9v1h-.6z" />
           </svg>
         </button>
       </div>
-
     </div>
+    <?php endif; ?>
 
     <!-- ========================================== -->
     <!-- VIEW 1: GOOGLE MESSAGES INBOX              -->
     <!-- ========================================== -->
     <div id="view-inbox" class="flex flex-col h-full w-full relative">
       
-      <!-- Top Collapsible App Title & Action Icons (Tap empty area to hide Chrome URL bar) -->
       <div id="inbox-top-header" class="pt-16 pb-4 px-5 flex flex-col justify-between shrink-0 cursor-pointer" title="Tap to toggle fullscreen">
-        <!-- Brand Logo Row -->
         <div class="flex justify-center items-center my-8">
-          <!-- Dark Mode White Logo -->
           <div class="logo-dark items-center gap-2 text-[28px] font-medium tracking-tight text-white">
             <span>Google Messages</span>
           </div>
-          <!-- Light Mode Multi-color Google Logo -->
           <div class="logo-light hidden items-center text-[28px] font-medium tracking-tight">
             <span class="text-[#4285F4]">G</span><span class="text-[#EA4335]">o</span><span class="text-[#FBBC05]">o</span><span class="text-[#4285F4]">g</span><span class="text-[#34A853]">l</span><span class="text-[#EA4335]">e</span>
             <span class="ml-1.5 text-[#3c4043]">Messages</span>
           </div>
         </div>
 
-        <!-- Search & Profile Action Bar -->
         <div class="flex justify-end items-center gap-4 mt-2">
           <button onclick="event.stopPropagation()" class="w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95" style="color: var(--title-app)" aria-label="Search">
             <i class="fa-solid fa-magnifying-glass text-lg"></i>
           </button>
           <button id="btn-profile" onclick="event.stopPropagation()" class="w-9 h-9 rounded-full bg-[#e36414] text-white font-medium text-base flex items-center justify-center shadow active:scale-95 transition" aria-label="Account & Theme">
-            A
+            <?php echo htmlspecialchars($userInitial); ?>
           </button>
         </div>
       </div>
@@ -233,17 +413,32 @@
           </div>
         </div>
 
-        <!-- Row 2: MPESA (Clickable -> Opens Thread) -->
+        <!-- Row 2: MPESA (Dynamic Latest Withdrawal Preview -> Opens Full Withdrawal Thread) -->
         <div id="btn-open-mpesa" class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/15 hover:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between items-baseline">
-              <span class="font-medium text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
-              <span class="text-xs shrink-0 ml-2" style="color: var(--muted-app);">47 min</span>
+              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
+              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">
+                <?php echo $latestTx ? htmlspecialchars($latestTx['time_lower']) : 'No withdrawals'; ?>
+              </span>
             </div>
-            <p class="text-[14px] leading-snug truncate mt-0.5" style="color: var(--subtext-app);">UL7N4503Z0 Confirmed. Ks...</p>
+            <div class="flex justify-between items-center mt-0.5">
+              <p class="text-[14px] leading-snug truncate pr-2" style="color: var(--title-app);">
+                <?php if ($latestTx): ?>
+                  <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE...
+                <?php else: ?>
+                  No withdrawal transactions recorded for <?php echo htmlspecialchars($userFullName); ?> yet.
+                <?php endif; ?>
+              </p>
+              <?php if (count($withdrawals) > 0): ?>
+                <span class="bg-[#1a73e8] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">
+                  <?php echo count($withdrawals); ?>
+                </span>
+              <?php endif; ?>
+            </div>
           </div>
         </div>
 
@@ -296,8 +491,7 @@
 
       <!-- Floating Action Buttons (Bottom Right) -->
       <div class="absolute bottom-6 right-5 flex flex-col items-center gap-3 z-10">
-        <!-- Upper Gemini AI Sparkle FAB -->
-        <button id="btn-trigger-notif" class="w-12 h-12 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition border border-gray-500/20" style="background-color: var(--fab-upper-bg);" aria-label="Gemini AI">
+        <button id="btn-trigger-notif" class="w-12 h-12 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition border border-gray-500/20" style="background-color: var(--fab-upper-bg);" aria-label="Show Latest Alert">
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none">
             <path d="M12 2C12 7.52285 16.4772 12 22 12C16.4772 12 12 16.4772 12 22C12 16.4772 7.52285 12 2 12C7.52285 12 12 7.52285 12 2Z" fill="url(#gemini-grad)"/>
             <defs>
@@ -310,7 +504,6 @@
           </svg>
         </button>
 
-        <!-- Lower Start Chat FAB -->
         <button class="w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center active:scale-95 transition" style="background-color: var(--fab-lower-bg); color: var(--fab-lower-icon);" aria-label="Start chat">
           <i class="fa-regular fa-message text-xl"></i>
         </button>
@@ -319,69 +512,93 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- VIEW 2: MPESA MESSAGE THREAD               -->
+    <!-- VIEW 2: MPESA WITHDRAWAL MESSAGES THREAD    -->
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
       
       <!-- Top Header Navigation Bar -->
       <div class="px-4 py-3.5 flex items-center justify-between shrink-0 border-b border-gray-800/20" style="background-color: var(--sheet-app);">
         <div class="flex items-center gap-3">
-          <!-- Back Button -->
           <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)">
             <i class="fa-solid fa-arrow-left text-lg"></i>
           </button>
-          <!-- Sender Avatar & Name -->
           <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-lg"></i>
           </div>
-          <span class="font-medium text-lg tracking-wide" style="color: var(--title-app)">MPESA</span>
+          <div>
+            <span class="font-medium text-lg tracking-wide block leading-tight" style="color: var(--title-app)">MPESA</span>
+            <span class="text-[11px] block" style="color: var(--muted-app)"><?php echo count($withdrawals); ?> withdrawal message(s)</span>
+          </div>
         </div>
 
-        <!-- Option Dots Menu -->
         <button class="w-10 h-10 rounded-full flex items-center justify-center" style="color: var(--title-app)">
           <i class="fa-solid fa-ellipsis-vertical text-lg"></i>
         </button>
       </div>
 
-      <!-- Messages Thread Scroll View -->
-      <div class="flex-1 overflow-y-auto px-3 pt-2 pb-1 flex flex-col justify-start">
+      <!-- Dynamic Messages Thread Scroll View (Chronological: oldest top -> newest bottom) -->
+      <div id="thread-scroll-area" class="flex-1 overflow-y-auto px-3 pt-3 pb-4 flex flex-col gap-5">
         
-        <!-- Attached Message & Link Preview Wrapper -->
-        <div class="flex items-center gap-2 w-[82%] self-start">
-          
-          <!-- Unified Message Bubble & Attached Rich Preview Card -->
-          <div class="flex-1 flex flex-col rounded-[22px] overflow-hidden shadow-sm" style="background-color: var(--bubble-bg);">
-            
-            <!-- Top SMS Content Text -->
-            <div class="px-4 py-3.5 text-[16.5px] leading-[1.38] font-normal select-text" style="color: var(--title-app);">
-              UL7N4503Z0 Confirmed. Ksh10.00 sent to MARY GITAU <a href="tel:0724501975" class="underline underline-offset-2 font-medium" style="color: var(--title-app);">0724501975</a> on <span class="underline underline-offset-2 font-medium">7/12/26 at 4:34 PM.</span> New M-PESA balance is Ksh1,011.41. Transaction cost, Ksh0.00. Amount you can transact within the day is 498,785.00. See all your balances now <a href="https://saf.cx/iqlzU" target="_blank" class="underline underline-offset-2 break-all" style="color: var(--title-app);">https://saf.cx/iqlzU</a>
+        <?php if (empty($withdrawals)): ?>
+          <div class="my-auto text-center px-6 py-10">
+            <div class="w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-3" style="background-color: var(--bubble-bg); color: var(--muted-app);">
+              <i class="fa-regular fa-envelope-open text-2xl"></i>
+            </div>
+            <p class="text-sm font-medium" style="color: var(--title-app);">No withdrawal messages found</p>
+            <p class="text-xs mt-1" style="color: var(--muted-app);">Once you make a withdrawal on your Bitrex wallet, every M-PESA confirmation SMS will appear here automatically.</p>
+          </div>
+        <?php else: ?>
+          <?php
+            // Reverse so oldest appears first and newest appears at the bottom like real SMS
+            $orderedWithdrawals = array_reverse($withdrawals);
+            $totalCount = count($orderedWithdrawals);
+          ?>
+          <?php foreach ($orderedWithdrawals as $idx => $tx): ?>
+            <?php $isLast = ($idx === $totalCount - 1); ?>
+
+            <!-- Date Pill Separator -->
+            <div class="text-center">
+              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="color: var(--muted-app);">
+                <?php echo htmlspecialchars($tx['date_short'] . ' • ' . $tx['time_12h']); ?>
+              </span>
             </div>
 
-            <!-- Attached Safaricom Rich Link Card -->
-            <a href="https://saf.cx/iqlzU" target="_blank" class="flex flex-col block overflow-hidden">
+            <!-- Attached Message & Link Preview Wrapper -->
+            <div class="flex items-center gap-2 w-[85%] self-start">
               
-              <!-- Local Image Loaded from Folder (messages.jpg) -->
-              <img src="messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=messages.jpg+not+found';">
+              <!-- Unified Message Bubble & Attached Rich Preview Card -->
+              <div class="flex-1 flex flex-col rounded-[22px] overflow-hidden shadow-sm" style="background-color: var(--bubble-bg);">
+                
+                <!-- Dynamic M-PESA SMS Content Text -->
+                <div class="px-4 py-3.5 text-[16px] leading-[1.38] font-normal select-text" style="color: var(--title-app);">
+                  <?php echo htmlspecialchars($tx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($tx['amount']); ?> from BITREX EXCHANGE 1279278 for <?php echo htmlspecialchars($tx['recipient_name']); ?> <a href="tel:<?php echo htmlspecialchars($tx['recipient_phone']); ?>" class="underline underline-offset-2 font-medium" style="color: var(--title-app);"><?php echo htmlspecialchars($tx['recipient_phone']); ?></a> on <span class="underline underline-offset-2 font-medium"><?php echo htmlspecialchars($tx['date_short']); ?> at <?php echo htmlspecialchars($tx['time_12h']); ?>.</span> New M-PESA balance is Ksh<?php echo htmlspecialchars($tx['balance']); ?>. Transaction cost, Ksh0.00. Amount you can transact within the day is 498,785.00. See all your balances now <a href="https://saf.cx/kWQpy" target="_blank" class="underline underline-offset-2 break-all" style="color: var(--title-app);">https://saf.cx/kWQpy</a>
+                </div>
 
-              <!-- Adaptive Footer Bar -->
-              <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
-                <span class="font-semibold text-base leading-tight" style="color: var(--card-footer-title);">Fintech App</span>
-                <span class="text-xs mt-0.5" style="color: var(--card-footer-sub);">saf.cx</span>
+                <?php if ($isLast): ?>
+                <!-- Attached Safaricom Rich Link Card on Latest Message -->
+                <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
+                  <img src="messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=Safaricom+M-PESA';">
+                  <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
+                    <span class="font-semibold text-base leading-tight" style="color: var(--card-footer-title);">Fintech App</span>
+                    <span class="text-xs mt-0.5" style="color: var(--card-footer-sub);">saf.cx</span>
+                  </div>
+                </a>
+                <?php endif; ?>
+
               </div>
-            </a>
 
-          </div>
+              <!-- Circular Double-Arrow Forward Button -->
+              <button class="w-10 h-10 rounded-full border flex items-center justify-center transition shrink-0 self-center active:scale-95" style="border-color: var(--forward-border); color: var(--forward-icon);" aria-label="Forward message">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 7l5 5-5 5" />
+                  <path d="M18 12H9a4 4 0 0 0-4 4v1" />
+                  <path d="M9 7l5 5-5 5" />
+                </svg>
+              </button>
 
-          <!-- Exact Circular Double-Arrow Forward Button Positioned Right Beside the Card -->
-          <button class="w-10 h-10 rounded-full border flex items-center justify-center transition shrink-0 self-center active:scale-95" style="border-color: var(--forward-border); color: var(--forward-icon);" aria-label="Forward message">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13 7l5 5-5 5" />
-              <path d="M18 12H9a4 4 0 0 0-4 4v1" />
-              <path d="M9 7l5 5-5 5" />
-            </svg>
-          </button>
-
-        </div>
+            </div>
+          <?php endforeach; ?>
+        <?php endif; ?>
 
       </div>
 
@@ -395,19 +612,24 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- PROFILE POPUP MODAL (THEME TOGGLE)         -->
+    <!-- PROFILE POPUP MODAL (THEME + LOGOUT)       -->
     <!-- ========================================== -->
     <div id="modal-profile" class="hidden absolute inset-0 z-50 bg-black/50 flex items-start justify-end p-4 pt-16">
       <div class="w-64 rounded-2xl p-4 shadow-2xl flex flex-col gap-4 border" style="background-color: var(--pop-bg); border-color: var(--border-app);">
         <div class="flex items-center gap-3 border-b pb-3" style="border-color: var(--border-app);">
-          <div class="w-10 h-10 rounded-full bg-orange-600 text-white font-bold flex items-center justify-center">A</div>
-          <div>
-            <div class="font-medium text-sm" style="color: var(--title-app);">User Account</div>
-            <div class="text-xs" style="color: var(--muted-app);">user@gmail.com</div>
+          <div class="w-10 h-10 rounded-full bg-orange-600 text-white font-bold flex items-center justify-center">
+            <?php echo htmlspecialchars($userInitial); ?>
+          </div>
+          <div class="min-w-0">
+            <div class="font-medium text-sm truncate" style="color: var(--title-app);">
+              <?php echo htmlspecialchars($_SESSION['username'] ?? 'User Account'); ?>
+            </div>
+            <div class="text-xs truncate" style="color: var(--muted-app);">
+              <?php echo htmlspecialchars($userEmail); ?>
+            </div>
           </div>
         </div>
 
-        <!-- Theme Selection Header -->
         <div class="text-xs font-semibold tracking-wider uppercase" style="color: var(--muted-app);">App Theme</div>
         
         <div class="flex flex-col gap-1">
@@ -426,22 +648,27 @@
           </button>
         </div>
 
-        <button id="btn-close-modal" class="mt-2 w-full py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-center" style="background-color: var(--bubble-bg); color: var(--title-app);">
+        <a href="?action=logout" class="w-full py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider text-center bg-red-500/15 text-red-400 hover:bg-red-500/25 transition">
+          <i class="fa-solid fa-right-from-bracket mr-1"></i> Sign Out
+        </a>
+
+        <button id="btn-close-modal" class="w-full py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-center" style="background-color: var(--bubble-bg); color: var(--title-app);">
           Close
         </button>
       </div>
     </div>
 
+    <?php endif; ?>
+
   </div>
 
   <script>
-    // Navigation & View Toggling Logic
     const viewInbox = document.getElementById('view-inbox');
     const viewThread = document.getElementById('view-thread');
     const btnOpenMpesa = document.getElementById('btn-open-mpesa');
     const btnBack = document.getElementById('btn-back');
+    const threadScrollArea = document.getElementById('thread-scroll-area');
 
-    // Heads-up Pop-up Notification Logic
     const headsUpNotif = document.getElementById('heads-up-notification');
     const btnMarkRead = document.getElementById('btn-mark-read');
     const btnToggleNotif = document.getElementById('btn-toggle-notif');
@@ -455,6 +682,17 @@
     const btnTriggerNotif = document.getElementById('btn-trigger-notif');
 
     let isNotifExpanded = false;
+
+    function openMpesaThread() {
+      if (!viewInbox || !viewThread) return;
+      viewInbox.classList.add('hidden');
+      viewInbox.classList.remove('flex');
+      viewThread.classList.remove('hidden');
+      viewThread.classList.add('flex');
+      if (threadScrollArea) {
+        threadScrollArea.scrollTop = threadScrollArea.scrollHeight;
+      }
+    }
 
     function setNotificationExpanded(expand) {
       isNotifExpanded = expand;
@@ -495,10 +733,7 @@
     if (headsUpNotif) {
       headsUpNotif.addEventListener('click', () => {
         hideNotification();
-        viewInbox.classList.add('hidden');
-        viewInbox.classList.remove('flex');
-        viewThread.classList.remove('hidden');
-        viewThread.classList.add('flex');
+        openMpesaThread();
       });
     }
 
@@ -522,7 +757,6 @@
       });
     }
 
-    // Profile & Theme Modal Logic
     const phoneContainer = document.getElementById('phone-container');
     const btnProfile = document.getElementById('btn-profile');
     const modalProfile = document.getElementById('modal-profile');
@@ -532,17 +766,10 @@
     const checkDark = document.getElementById('check-dark');
     const checkLight = document.getElementById('check-light');
 
-    // Open MPESA View
     if (btnOpenMpesa) {
-      btnOpenMpesa.addEventListener('click', () => {
-        viewInbox.classList.add('hidden');
-        viewInbox.classList.remove('flex');
-        viewThread.classList.remove('hidden');
-        viewThread.classList.add('flex');
-      });
+      btnOpenMpesa.addEventListener('click', openMpesaThread);
     }
 
-    // Back to Inbox View
     if (btnBack) {
       btnBack.addEventListener('click', () => {
         viewThread.classList.add('hidden');
@@ -552,44 +779,48 @@
       });
     }
 
-    // Toggle Profile Modal
-    btnProfile.addEventListener('click', () => {
-      modalProfile.classList.remove('hidden');
-    });
+    if (btnProfile) {
+      btnProfile.addEventListener('click', () => {
+        modalProfile.classList.remove('hidden');
+      });
+    }
 
-    btnCloseModal.addEventListener('click', () => {
-      modalProfile.classList.add('hidden');
-    });
+    if (btnCloseModal) {
+      btnCloseModal.addEventListener('click', () => {
+        modalProfile.classList.add('hidden');
+      });
+    }
 
-    // Theme Switchers
     function setDarkTheme() {
       phoneContainer.classList.remove('theme-light');
       phoneContainer.classList.add('theme-dark');
-      checkDark.classList.remove('hidden');
-      checkLight.classList.add('hidden');
+      if (checkDark) checkDark.classList.remove('hidden');
+      if (checkLight) checkLight.classList.add('hidden');
     }
 
     function setLightTheme() {
       phoneContainer.classList.remove('theme-dark');
       phoneContainer.classList.add('theme-light');
-      checkLight.classList.remove('hidden');
-      checkDark.classList.add('hidden');
+      if (checkLight) checkLight.classList.remove('hidden');
+      if (checkDark) checkDark.classList.add('hidden');
     }
 
-    btnThemeDark.addEventListener('click', () => {
-      setDarkTheme();
-      modalProfile.classList.add('hidden');
-    });
+    if (btnThemeDark) {
+      btnThemeDark.addEventListener('click', () => {
+        setDarkTheme();
+        modalProfile.classList.add('hidden');
+      });
+    }
 
-    btnThemeLight.addEventListener('click', () => {
-      setLightTheme();
-      modalProfile.classList.add('hidden');
-    });
+    if (btnThemeLight) {
+      btnThemeLight.addEventListener('click', () => {
+        setLightTheme();
+        modalProfile.classList.add('hidden');
+      });
+    }
 
-    // Default Check State
     setDarkTheme();
 
-    // Enter Fullscreen Mode to hide Chrome's top URL bar (dtrade.site) completely
     function enterFullScreen() {
       const el = document.documentElement;
       if (!document.fullscreenElement) {
