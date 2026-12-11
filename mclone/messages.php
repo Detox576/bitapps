@@ -211,7 +211,6 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     .theme-dark {
       --bg-app: #1e1f22;
       --sheet-app: #000000;
-      --header-thread-bg: #1e1f22;
       --title-app: #e3e2e6;
       --subtext-app: #c4c6d0;
       --muted-app: #8e9099;
@@ -233,7 +232,6 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     .theme-light {
       --bg-app: #e9eef6;
       --sheet-app: #f8fafc;
-      --header-thread-bg: #f8fafc;
       --title-app: #191c20;
       --subtext-app: #44474e;
       --muted-app: #74777f;
@@ -269,9 +267,9 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
       height: 60px;
       min-height: 60px;
       padding: 0 14px;
-      background-color: var(--header-thread-bg);
-      color: var(--title-app);
-      border-bottom: 1px solid var(--border-app);
+      background-color: #f8fafc;
+      color: #191c20;
+      border-bottom: 1px solid #e5e7eb;
       flex-shrink: 0;
       z-index: 30;
     }
@@ -578,19 +576,19 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative overflow-hidden" style="background-color: var(--sheet-app);">
       
-      <!-- Top Thread Header -->
+      <!-- Top Thread Header Matching Screenshot -->
       <div id="thread-top-header">
         <div class="flex items-center gap-3.5">
-          <button id="btn-back" type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="Back">
+          <button id="btn-back" type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="Back">
             <i class="fa-solid fa-arrow-left text-[19px]"></i>
           </button>
-          <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
+          <div class="w-10 h-10 rounded-full bg-[#e5e7eb] text-[#9ca3af] flex items-center justify-center shrink-0">
             <i class="fa-solid fa-user text-[18px]"></i>
           </div>
-          <span class="font-semibold text-[18px] tracking-tight" style="color: var(--title-app)">MPESA</span>
+          <span class="font-semibold text-[18px] tracking-tight text-[#191c20]">MPESA</span>
         </div>
 
-        <button type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="More options">
+        <button type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="More options">
           <i class="fa-solid fa-ellipsis-vertical text-[18px]"></i>
         </button>
       </div>
