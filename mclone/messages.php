@@ -256,7 +256,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <div class="flex flex-col justify-between h-full w-full px-6 py-10 text-white" style="background-color: var(--bg-app);">
       <div class="mt-6 text-center">
         <div class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-blue-600/30 mb-5 overflow-hidden bg-[#1a73e8]">
-          <img src="/gmessages.jpg" alt="Google Messages" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
+          <img src="/gmessages.jpg" alt="Google Messages" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='gmessages.jpg';">
         </div>
         <h1 class="text-2xl font-medium tracking-tight text-white">Google Messages</h1>
         <p class="text-sm text-[#8e9099] mt-1.5">Sign in with your Bitrex Exchange wallet credentials to sync M-PESA withdrawal alerts</p>
@@ -305,7 +305,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
 
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
-    <!-- No messages.jpg inside notification        -->
+    <!-- gmessages.jpg on badge; no messages.jpg    -->
     <!-- ========================================== -->
     <?php if ($showRecentNotification && $latestTx): ?>
     <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-transform duration-200 ease-out cursor-grab active:cursor-grabbing">
@@ -318,8 +318,8 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
               <path d="M4 20c0-3.866 3.582-7 8-7s8 3.134 8 7" />
             </svg>
           </div>
-          <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold flex items-center justify-center shadow overflow-hidden">
-            <img src="/gmessages.jpg" alt="M" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.remove(); this.parentElement.textContent='M';">
+          <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow overflow-hidden border border-black/10">
+            <img src="/gmessages.jpg" alt="Messages" class="w-full h-full object-cover block" onerror="this.onerror=null; this.src='gmessages.jpg';">
           </div>
         </div>
 
@@ -546,19 +546,19 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
       
-      <!-- Exact Thread Header: Back Arrow + Grey Avatar + MPESA + 3-Dot Menu -->
-      <div class="px-3.5 py-3 flex items-center justify-between shrink-0" style="background-color: var(--sheet-app);">
+      <!-- Top Header Matching Marked Screenshot -->
+      <div id="thread-top-header" class="px-3.5 py-3 flex items-center justify-between shrink-0 bg-[#f8fafc] text-[#191c20]">
         <div class="flex items-center gap-3.5">
-          <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="Back">
+          <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="Back">
             <i class="fa-solid fa-arrow-left text-[19px]"></i>
           </button>
-          <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
-            <i class="fa-solid fa-user text-[19px]"></i>
+          <div class="w-10 h-10 rounded-full bg-[#e5e7eb] text-[#9ca3af] flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-user text-[18px]"></i>
           </div>
-          <span class="font-medium text-[19px] tracking-tight" style="color: var(--title-app)">MPESA</span>
+          <span class="font-semibold text-[18px] tracking-tight text-[#191c20]">MPESA</span>
         </div>
 
-        <button class="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-500/20 transition" style="color: var(--title-app)" aria-label="More options">
+        <button class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="More options">
           <i class="fa-solid fa-ellipsis-vertical text-[18px]"></i>
         </button>
       </div>
@@ -597,9 +597,9 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
                 </div>
 
                 <?php if ($isTargetMessage): ?>
-                <!-- messages.jpg inside the messages card -->
+                <!-- messages.jpg displayed inside the messages thread -->
                 <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
-                  <img src="/messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=messages.jpg';">
+                  <img src="/messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='messages.jpg';">
                   <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
                     <span class="font-semibold text-base leading-tight" style="color: var(--card-footer-title);">Fintech App</span>
                     <span class="text-xs mt-0.5" style="color: var(--card-footer-sub);">saf.cx</span>
@@ -722,7 +722,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
       if (jumpTargetId) {
         const targetEl = document.getElementById(jumpTargetId);
         if (targetEl) {
-          targetEl.scrollIntoView({ behavior: 'instant', block: 'end' });
+          targetEl.scrollIntoView({ behavior: 'auto', block: 'end' });
           return;
         }
       }
@@ -735,9 +735,8 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
       viewInbox.classList.remove('flex');
       viewThread.classList.remove('hidden');
       viewThread.classList.add('flex');
-      requestAnimationFrame(() => {
-        scrollToTargetMessage();
-      });
+      setTimeout(scrollToTargetMessage, 0);
+      requestAnimationFrame(scrollToTargetMessage);
     }
 
     function setNotificationExpanded(expand) {
