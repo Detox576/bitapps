@@ -110,6 +110,8 @@ if ($isLoggedIn) {
             $wStmt->execute();
             $wRes = $wStmt->get_result();
 
+            $todayKey = date('Y-m-d');
+
             while ($w = $wRes->fetch_assoc()) {
                 $rawCode = $w['mpesa_code'] ?? $w['transaction_code'] ?? $w['reference'] ?? $w['ref_code'] ?? '';
                 if (empty($rawCode)) {
@@ -125,6 +127,7 @@ if ($isLoggedIn) {
                 $ts = strtotime($rawDate) ?: time();
 
                 $isRecent = (time() - $ts) <= 86400;
+                $isToday  = (date('Y-m-d', $ts) === $todayKey);
 
                 $withdrawals[] = [
                     'id'              => $w['id'] ?? 0,
@@ -138,6 +141,7 @@ if ($isLoggedIn) {
                     'time_lower'      => date('g:i a', $ts),
                     'timestamp'       => $ts,
                     'is_recent'       => $isRecent,
+                    'is_today'        => $isToday,
                     'status'          => strtolower($w['status'] ?? 'completed'),
                 ];
             }
@@ -146,9 +150,22 @@ if ($isLoggedIn) {
     }
 }
 
+// Find latest withdrawal made today first; otherwise fallback to most recent overall
+$targetJumpTx = null;
+foreach ($withdrawals as $item) {
+    if (!empty($item['is_today'])) {
+        $targetJumpTx = $item;
+        break;
+    }
+}
+if ($targetJumpTx === null && !empty($withdrawals)) {
+    $targetJumpTx = $withdrawals[0];
+}
+
 $latestTx = $withdrawals[0] ?? null;
 $hasWithdrawals = ($latestTx !== null);
 $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
+$jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5((string)$targetJumpTx['code']) : '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -161,6 +178,7 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
   <meta name="theme-color" content="#1e1f22">
   <title>Google Messages</title>
   <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/jpeg" href="/gmessages.jpg">
   <link rel="apple-touch-icon" href="/gmessages.jpg">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -240,8 +258,8 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
     <!-- ========================================== -->
     <div class="flex flex-col justify-between h-full w-full px-6 py-10 text-white" style="background-color: var(--bg-app);">
       <div class="mt-6 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-[#1a73e8] mx-auto flex items-center justify-center shadow-lg shadow-blue-600/30 mb-5">
-          <i class="fa-solid fa-comment-sms text-3xl text-white"></i>
+        <div class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-blue-600/30 mb-5 overflow-hidden bg-[#1a73e8]">
+          <img src="/gmessages.jpg" alt="Google Messages" class="w-full h-full object-cover" onerror="this.onerror=null; this.style.display='none';">
         </div>
         <h1 class="text-2xl font-medium tracking-tight text-white">Google Messages</h1>
         <p class="text-sm text-[#8e9099] mt-1.5">Sign in with your Bitrex Exchange wallet credentials to sync M-PESA withdrawal alerts</p>
@@ -290,6 +308,7 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
 
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
+    <!-- Text-only (no messages.jpg inside banner)  -->
     <!-- ========================================== -->
     <?php if ($showRecentNotification && $latestTx): ?>
     <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-transform duration-200 ease-out cursor-grab active:cursor-grabbing">
@@ -303,7 +322,7 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
             </svg>
           </div>
           <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#e5e5ea] flex items-center justify-center shadow overflow-hidden">
-            <img src="gmessages.jpg" alt="Messages Badge" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.src='https://placehold.co/24x24/1a73e8/ffffff?text=M';">
+            <img src="/gmessages.jpg" alt="Messages Badge" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.src='https://placehold.co/24x24/1a73e8/ffffff?text=M';">
           </div>
         </div>
 
@@ -336,11 +355,7 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
             <?php echo htmlspecialchars($latestTx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($latestTx['amount']); ?> from BITREX EXCHANGE 1279278 on <?php echo htmlspecialchars($latestTx['date_short']); ?> at <?php echo htmlspecialchars($latestTx['time_12h']); ?>. New M-PESA balance is Ksh<?php echo htmlspecialchars($latestTx['balance']); ?>. See all your balances now https://saf.cx/kWQpy.
           </p>
 
-          <div class="mt-3 rounded-2xl overflow-hidden border border-white/10 bg-black/30">
-            <img src="messages.jpg" alt="M-PESA Withdrawal Image" class="w-full max-h-36 object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x200/1b9a38/ffffff?text=messages.jpg';">
-          </div>
-
-          <div class="mt-3">
+          <div class="mt-4">
             <a href="https://saf.cx/kWQpy" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 transition px-3.5 py-1.5 rounded-full">
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48">
                 <circle cx="24" cy="24" r="22" fill="#fff"/>
@@ -444,7 +459,6 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
         </div>
 
         <?php if (!$hasWithdrawals): ?>
-        <!-- MPESA Fallback Position When No Withdrawal Exists -->
         <div id="btn-open-mpesa" class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/15 hover:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
@@ -570,7 +584,10 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
             $totalCount = count($orderedWithdrawals);
           ?>
           <?php foreach ($orderedWithdrawals as $idx => $tx): ?>
-            <?php $isLast = ($idx === $totalCount - 1); ?>
+            <?php
+              $msgDomId = 'tx-msg-' . (int)$tx['id'] . '-' . md5((string)$tx['code']);
+              $isTargetMessage = ($msgDomId === $jumpTargetId);
+            ?>
 
             <div class="text-center">
               <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full" style="color: var(--muted-app);">
@@ -578,16 +595,17 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
               </span>
             </div>
 
-            <div class="flex items-center gap-2 w-[85%] self-start">
+            <div id="<?php echo htmlspecialchars($msgDomId); ?>" class="flex items-center gap-2 w-[85%] self-start">
               <div class="flex-1 flex flex-col rounded-[22px] overflow-hidden shadow-sm" style="background-color: var(--bubble-bg);">
                 
                 <div class="px-4 py-3.5 text-[16px] leading-[1.38] font-normal select-text" style="color: var(--title-app);">
                   <?php echo htmlspecialchars($tx['code']); ?> Confirmed. You have received Ksh<?php echo htmlspecialchars($tx['amount']); ?> from BITREX EXCHANGE 1279278 for <?php echo htmlspecialchars($tx['recipient_name']); ?> <a href="tel:<?php echo htmlspecialchars($tx['recipient_phone']); ?>" class="underline underline-offset-2 font-medium" style="color: var(--title-app);"><?php echo htmlspecialchars($tx['recipient_phone']); ?></a> on <span class="underline underline-offset-2 font-medium"><?php echo htmlspecialchars($tx['date_short']); ?> at <?php echo htmlspecialchars($tx['time_12h']); ?>.</span> New M-PESA balance is Ksh<?php echo htmlspecialchars($tx['balance']); ?>. Transaction cost, Ksh0.00. Amount you can transact within the day is 498,785.00. See all your balances now <a href="https://saf.cx/kWQpy" target="_blank" class="underline underline-offset-2 break-all" style="color: var(--title-app);">https://saf.cx/kWQpy</a>
                 </div>
 
-                <?php if ($isLast): ?>
+                <?php if ($isTargetMessage): ?>
+                <!-- messages.jpg appears inside the messages thread on the recent/today's withdrawal -->
                 <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
-                  <img src="messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=Safaricom+M-PESA';">
+                  <img src="/messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='https://placehold.co/400x260/1b9a38/ffffff?text=Safaricom+M-PESA';">
                   <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
                     <span class="font-semibold text-base leading-tight" style="color: var(--card-footer-title);">Fintech App</span>
                     <span class="text-xs mt-0.5" style="color: var(--card-footer-sub);">saf.cx</span>
@@ -678,6 +696,7 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
     }
 
     const isRecentNotification = <?php echo $showRecentNotification ? 'true' : 'false'; ?>;
+    const jumpTargetId = <?php echo json_encode($jumpTargetId); ?>;
 
     const viewInbox = document.getElementById('view-inbox');
     const viewThread = document.getElementById('view-thread');
@@ -704,15 +723,27 @@ $showRecentNotification = ($hasWithdrawals && !empty($latestTx['is_recent']));
     let isSwiping = false;
     let didSwipeDismiss = false;
 
+    function scrollToTargetMessage() {
+      if (!threadScrollArea) return;
+      if (jumpTargetId) {
+        const targetEl = document.getElementById(jumpTargetId);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'instant', block: 'end' });
+          return;
+        }
+      }
+      threadScrollArea.scrollTop = threadScrollArea.scrollHeight;
+    }
+
     function openMpesaThread() {
       if (!viewInbox || !viewThread) return;
       viewInbox.classList.add('hidden');
       viewInbox.classList.remove('flex');
       viewThread.classList.remove('hidden');
       viewThread.classList.add('flex');
-      if (threadScrollArea) {
-        threadScrollArea.scrollTop = threadScrollArea.scrollHeight;
-      }
+      requestAnimationFrame(() => {
+        scrollToTargetMessage();
+      });
     }
 
     function setNotificationExpanded(expand) {
