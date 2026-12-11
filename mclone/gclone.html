@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,8 +38,6 @@
       --card-footer-sub: #9ca3af;
       --forward-border: rgba(156, 163, 175, 0.5);
       --forward-icon: #e5e7eb;
-      --logo-dark-display: flex;
-      --logo-light-display: none;
     }
 
     .theme-light {
@@ -61,8 +59,6 @@
       --card-footer-sub: #2d4c36;
       --forward-border: #74777f;
       --forward-icon: #1f1f1f;
-      --logo-dark-display: none;
-      --logo-light-display: flex;
     }
 
     /* Logo toggle controls */
@@ -85,142 +81,235 @@
   <div id="phone-container" class="theme-dark w-full max-w-[420px] h-[100vh] sm:h-[880px] flex flex-col overflow-hidden relative shadow-2xl sm:rounded-[36px] border-0 sm:border border-gray-800 transition-colors duration-300" style="background-color: var(--bg-app);">
 
     <!-- ========================================== -->
-    <!-- VIEW 1: INBOX LIST (GOOGLE MESSAGES HOME)   -->
+    <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
+    <!-- ========================================== -->
+    <div id="heads-up-notification" class="absolute top-3 left-2.5 right-2.5 z-40 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.55)] px-4 pt-3.5 pb-3.5 text-white transition-all duration-300 transform translate-y-0 opacity-100 cursor-pointer">
+      
+      <!-- Top Row: Squircle Avatar + Badge, Title/Time/Message, Chevron -->
+      <div class="flex items-start gap-3.5">
+        
+        <!-- Left Squircle Contact Icon with Overlapping Google Messages Badge -->
+        <div class="relative w-11 h-11 shrink-0 mt-0.5">
+          <div class="w-11 h-11 rounded-[15px] bg-[#e5e5ea] flex items-center justify-center overflow-hidden shadow-inner">
+            <svg class="w-7 h-7 text-[#9a9aa0] mt-1" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c0-3.866 3.582-7 8-7s8 3.134 8 7" />
+            </svg>
+          </div>
+          <!-- Small Blue Google Messages App Badge (Loaded from gmessages.jpg) -->
+          <div class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#e5e5ea] flex items-center justify-center shadow overflow-hidden">
+            <img src="gmessages.jpg" alt="Messages Badge" class="w-full h-full rounded-full object-cover" onerror="this.onerror=null; this.src='https://placehold.co/24x24/1a73e8/ffffff?text=M';">
+          </div>
+        </div>
+
+        <!-- Middle Text Column -->
+        <div class="flex-1 min-w-0">
+          <!-- Header Row -->
+          <div class="flex items-center justify-between">
+            <!-- Collapsed Header: MPESA + 8:52 am -->
+            <div id="notif-header-collapsed" class="flex items-baseline gap-2">
+              <span class="font-bold text-[15px] tracking-tight text-white">MPESA</span>
+              <span class="text-[12px] text-white/60 font-normal">8:52 am</span>
+            </div>
+            <!-- Expanded Header: Messages + 8:57 am -->
+            <div id="notif-header-expanded" class="hidden items-baseline gap-2">
+              <span class="font-semibold text-[13.5px] tracking-tight text-white/90">Messages</span>
+              <span class="text-[12.5px] text-white/60 font-normal">8:57 am</span>
+            </div>
+            <!-- Expand/Collapse Chevron Icon -->
+            <button id="btn-toggle-notif" class="w-6 h-6 flex items-center justify-center text-white/70 hover:text-white -mr-1 transition-transform duration-200" aria-label="Expand or collapse notification">
+              <svg id="notif-chevron-icon" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Sender Subtitle shown only when expanded -->
+          <div id="notif-sender-expanded" class="hidden font-bold text-[15.5px] tracking-tight text-white mt-0.5">
+            MPESA
+          </div>
+
+          <!-- Collapsed Two-line Notification Body -->
+          <p id="notif-body-collapsed" class="text-[14.5px] leading-[1.32] text-white/95 font-normal mt-0.5 line-clamp-2">
+            ULBN45HDWG Confirmed.You have received Ksh10.00 from BIT...
+          </p>
+
+          <!-- Expanded Full Notification Body -->
+          <p id="notif-body-expanded" class="hidden text-[15px] leading-[1.36] text-white/95 font-normal mt-0.5">
+            ULBN45HGKV Confirmed.You have received Ksh10.00 from BITREX EXCHANGE 1279278 on 11/12/26 at 8:57 AM New M-PESA balance is Ksh563.41. See all your balances now https://saf.cx/kWQpy.
+          </p>
+
+          <!-- "Open link" Chrome Pill Chip -->
+          <div class="mt-3">
+            <a href="https://saf.cx/kWQpy" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 active:scale-95 transition px-3.5 py-1.5 rounded-full">
+              <!-- Multi-color Google Chrome SVG Logo -->
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="22" fill="#fff"/>
+                <path fill="#EA4335" d="M24 2C14.7 2 6.8 7.8 3.6 16l8.8 15.2C11.5 29.1 11 26.6 11 24c0-7.2 5.8-13 13-13h20.4C40.6 5.5 32.8 2 24 2z"/>
+                <path fill="#34A853" d="M24 46c8.5 0 15.9-4.8 19.6-11.9L34.8 19c.8 1.5 1.2 3.2 1.2 5 0 7.2-5.8 13-13 13-4.8 0-9-2.6-11.3-6.5L3.1 15.6C2.4 18.3 2 21.1 2 24c0 12.2 9.8 22 22 22z"/>
+                <path fill="#FBBC05" d="M24 11c7.2 0 13 5.8 13 13 0 2.4-.7 4.7-1.8 6.6L24 46c12.2 0 22-9.8 22-22 0-4.8-1.5-9.3-4.1-13H24z"/>
+                <circle cx="24" cy="24" r="10" fill="#fff"/>
+                <circle cx="24" cy="24" r="8" fill="#4285F4"/>
+              </svg>
+              <span class="text-[13.5px] font-medium text-white tracking-tight">Open link</span>
+            </a>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Action Row: Centered Mark as read + Right Notification Snooze Bell Icon when Expanded -->
+      <div class="mt-3 pt-0.5 relative flex items-center justify-center min-h-[32px]">
+        <button id="btn-mark-read" class="text-[14.5px] font-semibold text-white hover:opacity-80 active:scale-95 transition tracking-wide">
+          Mark as read
+        </button>
+
+        <!-- Circular Snooze Bell Button (Visible when Expanded) -->
+        <button id="btn-notif-bell" onclick="event.stopPropagation()" class="hidden absolute right-0 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition active:scale-95" aria-label="Snooze notification">
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="currentColor">
+            <!-- Bell Clapper -->
+            <path d="M9.5 19a2.5 2.5 0 0 0 5 0h-5z" />
+            <!-- Bell Body with cutout for top-right clock badge -->
+            <path d="M12 4.5c-3.1 0-5.5 2.4-5.5 5.5v3.6L5 15.8c-.3.4 0 1 .5 1h13c.5 0 .8-.6.5-1l-1.5-2.2v-1.7a5 5 0 0 1-5-5c0-.8.2-1.6.6-2.3-.3-.1-.7-.1-1.1-.1z" />
+            <!-- Top-Right Clock Circle Badge -->
+            <path d="M17.5 3.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm.6 4.4h-1.3V5.5h1v1.4h.9v1h-.6z" />
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: GOOGLE MESSAGES INBOX              -->
     <!-- ========================================== -->
     <div id="view-inbox" class="flex flex-col h-full w-full relative">
       
-      <!-- Top Google Messages Title & Search Bar Area -->
-      <div class="px-6 pt-10 pb-4 flex flex-col gap-8 shrink-0" style="background-color: var(--bg-app);">
-        
-        <!-- Large Google Messages Branding Logo (Centered) -->
-        <div class="flex justify-center items-center my-2">
-          <!-- Dark Mode Logo (All White) -->
-          <div class="logo-dark flex items-center text-[32px] font-normal tracking-tight text-white font-sans">
-            <span class="font-medium">Google</span>&nbsp;<span class="font-normal">Messages</span>
+      <!-- Top Collapsible App Title & Action Icons -->
+      <div class="pt-16 pb-4 px-5 flex flex-col justify-between shrink-0">
+        <!-- Brand Logo Row -->
+        <div class="flex justify-center items-center my-8">
+          <!-- Dark Mode White Logo -->
+          <div class="logo-dark items-center gap-2 text-[28px] font-medium tracking-tight text-white">
+            <span>Google Messages</span>
           </div>
-
-          <!-- Light Mode Logo (Google Colors + Gray Messages) -->
-          <div class="logo-light flex items-center text-[32px] font-medium tracking-tight font-sans">
-            <span class="text-[#4285F4]">G</span><span class="text-[#EA4335]">o</span><span class="text-[#FBBC05]">o</span><span class="text-[#4285F4]">g</span><span class="text-[#34A853]">l</span><span class="text-[#EA4335]">e</span>&nbsp;<span class="text-[#44474E] font-normal">Messages</span>
+          <!-- Light Mode Multi-color Google Logo -->
+          <div class="logo-light hidden items-center text-[28px] font-medium tracking-tight">
+            <span class="text-[#4285F4]">G</span><span class="text-[#EA4335]">o</span><span class="text-[#FBBC05]">o</span><span class="text-[#4285F4]">g</span><span class="text-[#34A853]">l</span><span class="text-[#EA4335]">e</span>
+            <span class="ml-1.5 text-[#3c4043]">Messages</span>
           </div>
         </div>
 
-        <!-- Action Icons Row: Search + Profile Avatar -->
-        <div class="flex justify-end items-center gap-4">
-          <button class="w-10 h-10 rounded-full flex items-center justify-center hover:bg-gray-500/10 transition" style="color: var(--title-app);">
-            <i class="fa-solid fa-magnifying-glass text-xl"></i>
+        <!-- Search & Profile Action Bar -->
+        <div class="flex justify-end items-center gap-4 mt-2">
+          <button class="w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95" style="color: var(--title-app)" aria-label="Search">
+            <i class="fa-solid fa-magnifying-glass text-lg"></i>
           </button>
-          
-          <!-- User Avatar Profile Icon (Clickable for Theme Switching) -->
-          <button id="btn-profile" class="w-10 h-10 rounded-full bg-[#e65100] text-white font-medium text-lg flex items-center justify-center shadow-md active:scale-95 transition-transform">
+          <button id="btn-profile" class="w-9 h-9 rounded-full bg-[#e36414] text-white font-medium text-base flex items-center justify-center shadow active:scale-95 transition" aria-label="Account & Theme">
             A
           </button>
         </div>
-
       </div>
 
-      <!-- Inbox List Container -->
-      <div class="flex-1 rounded-t-[32px] pt-3 overflow-y-auto" style="background-color: var(--sheet-app);">
+      <!-- Rounded Bottom Sheet Container for Message List -->
+      <div class="flex-1 rounded-t-[28px] overflow-y-auto px-4 pt-4 pb-24 flex flex-col gap-1 transition-colors duration-300" style="background-color: var(--sheet-app);">
         
-        <!-- Safaricom Item -->
-        <div class="px-5 py-3.5 flex items-start gap-4 transition-colors cursor-pointer hover:bg-gray-500/10">
+        <!-- Row 1: Safaricom -->
+        <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex justify-between items-baseline mb-0.5">
-              <h3 class="font-medium text-base" style="color: var(--title-app)">Safaricom</h3>
-              <span class="text-xs font-semibold text-blue-500">12 min</span>
+            <div class="flex justify-between items-baseline">
+              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">Safaricom</span>
+              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">Now</span>
             </div>
-            <p class="text-sm truncate font-medium" style="color: var(--title-app)">Last Call Duration: 0 sec. Airtime Balance: 0.00 KSH. M...</p>
-          </div>
-          <div class="shrink-0 flex items-center justify-center bg-[#2563eb] text-white text-xs font-bold px-2 py-0.5 rounded-full mt-1 shadow-sm">
-            518
+            <div class="flex justify-between items-center mt-0.5">
+              <p class="text-[14px] leading-snug line-clamp-2 pr-2" style="color: var(--title-app);">Last Call Duration: 0 sec. Airtime Balance: 0.00 KSH. M...</p>
+              <span class="bg-[#1a73e8] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">518</span>
+            </div>
           </div>
         </div>
 
-        <!-- MPESA Item (Clicking this opens the MPESA thread) -->
-        <div id="btn-open-mpesa" class="px-5 py-3.5 flex items-start gap-4 transition-colors cursor-pointer active:bg-gray-500/20 hover:bg-gray-500/10">
+        <!-- Row 2: MPESA (Clickable -> Opens Thread) -->
+        <div id="btn-open-mpesa" class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/15 hover:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex justify-between items-baseline mb-0.5">
-              <h3 class="font-medium text-base" style="color: var(--title-app)">MPESA</h3>
-              <span class="text-xs font-normal" style="color: var(--muted-app)">4:34 pm</span>
+            <div class="flex justify-between items-baseline">
+              <span class="font-medium text-[16px] truncate" style="color: var(--title-app);">MPESA</span>
+              <span class="text-xs shrink-0 ml-2" style="color: var(--muted-app);">47 min</span>
             </div>
-            <p class="text-sm truncate" style="color: var(--subtext-app)">UL7N4503Z0 Confirmed. Ks...</p>
+            <p class="text-[14px] leading-snug truncate mt-0.5" style="color: var(--subtext-app);">UL7N4503Z0 Confirmed. Ks...</p>
           </div>
         </div>
 
-        <!-- deriv Item -->
-        <div class="px-5 py-3.5 flex items-start gap-4 transition-colors cursor-pointer hover:bg-gray-500/10">
-          <div class="w-12 h-12 rounded-full bg-[#7dd3fc] text-[#0369a1] font-bold text-xl flex items-center justify-center shrink-0">
+        <!-- Row 3: deriv -->
+        <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
+          <div class="w-12 h-12 rounded-full bg-[#7ec8f2] text-white font-normal text-xl flex items-center justify-center shrink-0">
             D
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex justify-between items-baseline mb-0.5">
-              <h3 class="font-medium text-base" style="color: var(--title-app)">deriv</h3>
-              <span class="text-xs font-normal" style="color: var(--muted-app)">3:17 pm</span>
+            <div class="flex justify-between items-baseline">
+              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">deriv</span>
+              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">3:17 pm</span>
             </div>
-            <p class="text-sm truncate" style="color: var(--subtext-app)">God knows you are tired. He knows you are trying. Put hi...</p>
-          </div>
-          <div class="shrink-0 flex items-center justify-center bg-[#2563eb] text-white text-xs font-bold px-2 py-0.5 rounded-full mt-1">
-            15
+            <div class="flex justify-between items-center mt-0.5">
+              <p class="text-[14px] leading-snug line-clamp-2 pr-2" style="color: var(--title-app);">God knows you are tired. He knows you are trying. Put hi...</p>
+              <span class="bg-[#1a73e8] text-white text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0">15</span>
+            </div>
           </div>
         </div>
 
-        <!-- SAFARICOM Item -->
-        <div class="px-5 py-3.5 flex items-start gap-4 transition-colors cursor-pointer hover:bg-gray-500/10">
+        <!-- Row 4: SAFARICOM -->
+        <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex justify-between items-baseline mb-0.5">
-              <h3 class="font-medium text-base" style="color: var(--title-app)">SAFARICOM</h3>
-              <span class="text-xs font-normal" style="color: var(--muted-app)">3:10 pm</span>
+            <div class="flex justify-between items-baseline">
+              <span class="font-semibold text-[16px] truncate" style="color: var(--title-app);">SAFARICOM</span>
+              <span class="text-xs font-medium shrink-0 ml-2" style="color: var(--title-app);">3:10 pm</span>
             </div>
-            <p class="text-sm truncate" style="color: var(--subtext-app)">Your next two cravings just got sweeter! Enjoy KES 30...</p>
+            <p class="text-[14px] leading-snug line-clamp-2 mt-0.5" style="color: var(--title-app);">Your next two cravings just got sweeter! Enjoy KES 30...</p>
           </div>
         </div>
 
-        <!-- 20836 Item -->
-        <div class="px-5 py-3.5 flex items-start gap-4 transition-colors cursor-pointer hover:bg-gray-500/10">
+        <!-- Row 5: 20836 -->
+        <div class="flex items-center gap-3.5 p-2.5 rounded-2xl active:bg-gray-500/10 cursor-pointer transition">
           <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--avatar-app); color: var(--muted-app);">
             <i class="fa-solid fa-user text-xl"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="flex justify-between items-baseline mb-0.5">
-              <h3 class="font-medium text-base" style="color: var(--title-app)">20836</h3>
-              <span class="text-xs font-normal" style="color: var(--muted-app)">Yesterday</span>
+            <div class="flex justify-between items-baseline">
+              <span class="font-medium text-[16px] truncate" style="color: var(--title-app);">20836</span>
+              <span class="text-xs shrink-0 ml-2" style="color: var(--muted-app);">2:45 pm</span>
             </div>
-            <p class="text-sm truncate" style="color: var(--subtext-app)">As the year ends, connections zetu ziwe divin...</p>
+            <p class="text-[14px] leading-snug line-clamp-2 mt-0.5" style="color: var(--subtext-app);">As the year ends, connections zetu ziwe divin...</p>
           </div>
         </div>
 
       </div>
 
-      <!-- Floating Action Buttons (FAB Stack Matched Exactly to Screenshot) -->
-      <div class="absolute bottom-6 right-5 flex flex-col items-center gap-3 z-20">
-        <!-- Gemini Sparkle FAB -->
-        <button class="w-14 h-14 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-transform" style="background-color: var(--fab-upper-bg);">
-          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none">
+      <!-- Floating Action Buttons (Bottom Right) -->
+      <div class="absolute bottom-6 right-5 flex flex-col items-center gap-3 z-10">
+        <!-- Upper Gemini AI Sparkle FAB -->
+        <button id="btn-trigger-notif" class="w-12 h-12 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition border border-gray-500/20" style="background-color: var(--fab-upper-bg);" aria-label="Gemini AI">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2C12 7.52285 16.4772 12 22 12C16.4772 12 12 16.4772 12 22C12 16.4772 7.52285 12 2 12C7.52285 12 12 7.52285 12 2Z" fill="url(#gemini-grad)"/>
             <defs>
-              <linearGradient id="geminiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#38bdf8" />
-                <stop offset="50%" stop-color="#3b82f6" />
-                <stop offset="100%" stop-color="#9333ea" />
+              <linearGradient id="gemini-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="0.5" stop-color="#3b82f6"/>
+                <stop offset="1" stop-color="#9333ea"/>
               </linearGradient>
             </defs>
-            <path d="M12 2C12 7.52285 7.52285 12 2 12C7.52285 12 12 16.4771 12 22C12 16.4771 16.4771 12 22 12C16.4771 12 12 7.52285 12 2Z" fill="url(#geminiGrad)"/>
           </svg>
         </button>
 
-        <!-- New Message FAB -->
-        <button class="w-14 h-14 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-transform" style="background-color: var(--fab-lower-bg); color: var(--fab-lower-icon);">
-          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12c0 4.418-4.03 8-9 8-1.5 0-2.91-.326-4.14-.908L3 20l1.242-3.725C3.473 15.045 3 13.58 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-          </svg>
+        <!-- Lower Start Chat FAB -->
+        <button class="w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center active:scale-95 transition" style="background-color: var(--fab-lower-bg); color: var(--fab-lower-icon);" aria-label="Start chat">
+          <i class="fa-regular fa-message text-xl"></i>
         </button>
       </div>
 
@@ -349,6 +438,87 @@
     const btnOpenMpesa = document.getElementById('btn-open-mpesa');
     const btnBack = document.getElementById('btn-back');
 
+    // Heads-up Pop-up Notification Logic
+    const headsUpNotif = document.getElementById('heads-up-notification');
+    const btnMarkRead = document.getElementById('btn-mark-read');
+    const btnToggleNotif = document.getElementById('btn-toggle-notif');
+    const notifChevronIcon = document.getElementById('notif-chevron-icon');
+    const notifHeaderCollapsed = document.getElementById('notif-header-collapsed');
+    const notifHeaderExpanded = document.getElementById('notif-header-expanded');
+    const notifSenderExpanded = document.getElementById('notif-sender-expanded');
+    const notifBodyCollapsed = document.getElementById('notif-body-collapsed');
+    const notifBodyExpanded = document.getElementById('notif-body-expanded');
+    const btnNotifBell = document.getElementById('btn-notif-bell');
+    const btnTriggerNotif = document.getElementById('btn-trigger-notif');
+
+    let isNotifExpanded = false;
+
+    function setNotificationExpanded(expand) {
+      isNotifExpanded = expand;
+      if (expand) {
+        notifHeaderCollapsed.classList.add('hidden');
+        notifHeaderExpanded.classList.remove('hidden');
+        notifHeaderExpanded.classList.add('flex');
+        notifSenderExpanded.classList.remove('hidden');
+        notifBodyCollapsed.classList.add('hidden');
+        notifBodyExpanded.classList.remove('hidden');
+        btnNotifBell.classList.remove('hidden');
+        notifChevronIcon.classList.add('rotate-180');
+      } else {
+        notifHeaderCollapsed.classList.remove('hidden');
+        notifHeaderExpanded.classList.add('hidden');
+        notifHeaderExpanded.classList.remove('flex');
+        notifSenderExpanded.classList.add('hidden');
+        notifBodyCollapsed.classList.remove('hidden');
+        notifBodyExpanded.classList.add('hidden');
+        btnNotifBell.classList.add('hidden');
+        notifChevronIcon.classList.remove('rotate-180');
+      }
+    }
+
+    function hideNotification() {
+      if (!headsUpNotif) return;
+      headsUpNotif.classList.add('-translate-y-full', 'opacity-0', 'pointer-events-none');
+      headsUpNotif.classList.remove('translate-y-0', 'opacity-100');
+    }
+
+    function showNotification() {
+      if (!headsUpNotif) return;
+      setNotificationExpanded(false);
+      headsUpNotif.classList.remove('-translate-y-full', 'opacity-0', 'pointer-events-none');
+      headsUpNotif.classList.add('translate-y-0', 'opacity-100');
+    }
+
+    if (headsUpNotif) {
+      headsUpNotif.addEventListener('click', () => {
+        hideNotification();
+        viewInbox.classList.add('hidden');
+        viewInbox.classList.remove('flex');
+        viewThread.classList.remove('hidden');
+        viewThread.classList.add('flex');
+      });
+    }
+
+    if (btnMarkRead) {
+      btnMarkRead.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hideNotification();
+      });
+    }
+
+    if (btnToggleNotif) {
+      btnToggleNotif.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setNotificationExpanded(!isNotifExpanded);
+      });
+    }
+
+    if (btnTriggerNotif) {
+      btnTriggerNotif.addEventListener('click', () => {
+        showNotification();
+      });
+    }
+
     // Profile & Theme Modal Logic
     const phoneContainer = document.getElementById('phone-container');
     const btnProfile = document.getElementById('btn-profile');
@@ -418,4 +588,4 @@
   </script>
 </body>
 </html>
-
+```
