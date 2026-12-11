@@ -242,6 +242,16 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
       touch-action: pan-y;
       will-change: transform, opacity;
     }
+
+    #thread-top-header {
+      display: flex !important;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 60px;
+      width: 100%;
+      flex-shrink: 0;
+      z-index: 20;
+    }
   </style>
 </head>
 <body class="flex justify-center items-start min-h-screen sm:p-4 sm:items-center overflow-x-hidden">
@@ -305,7 +315,6 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
 
     <!-- ========================================== -->
     <!-- HEADS-UP POP-UP NOTIFICATION BANNER        -->
-    <!-- gmessages.jpg on badge; no messages.jpg    -->
     <!-- ========================================== -->
     <?php if ($showRecentNotification && $latestTx): ?>
     <div id="heads-up-notification" class="fixed sm:absolute top-1.5 left-2 right-2 mx-auto max-w-[404px] z-50 rounded-[28px] bg-[#2c2c2e]/95 backdrop-blur-xl border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.65)] px-4 pt-3.5 pb-4 text-white transition-transform duration-200 ease-out cursor-grab active:cursor-grabbing">
@@ -546,10 +555,10 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
     <!-- ========================================== -->
     <div id="view-thread" class="hidden flex-col h-full w-full relative" style="background-color: var(--sheet-app);">
       
-      <!-- Top Header Matching Marked Screenshot -->
-      <div id="thread-top-header" class="px-3.5 py-3 flex items-center justify-between shrink-0 bg-[#f8fafc] text-[#191c20]">
+      <!-- Top Thread Header -->
+      <div id="thread-top-header" class="px-3.5 py-2.5 bg-[#f8fafc] text-[#191c20] border-b border-gray-200">
         <div class="flex items-center gap-3.5">
-          <button id="btn-back" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="Back">
+          <button id="btn-back" type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="Back">
             <i class="fa-solid fa-arrow-left text-[19px]"></i>
           </button>
           <div class="w-10 h-10 rounded-full bg-[#e5e7eb] text-[#9ca3af] flex items-center justify-center shrink-0">
@@ -558,7 +567,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
           <span class="font-semibold text-[18px] tracking-tight text-[#191c20]">MPESA</span>
         </div>
 
-        <button class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="More options">
+        <button type="button" class="w-10 h-10 rounded-full flex items-center justify-center active:bg-black/10 transition text-[#191c20]" aria-label="More options">
           <i class="fa-solid fa-ellipsis-vertical text-[18px]"></i>
         </button>
       </div>
@@ -597,7 +606,6 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
                 </div>
 
                 <?php if ($isTargetMessage): ?>
-                <!-- messages.jpg displayed inside the messages thread -->
                 <a href="https://saf.cx/kWQpy" target="_blank" class="flex flex-col block overflow-hidden">
                   <img src="/messages.jpg" alt="Safaricom M-PESA Preview" class="w-full h-auto object-cover block" onerror="this.onerror=null; this.src='messages.jpg';">
                   <div class="px-4 py-2 flex flex-col transition-colors duration-300" style="background-color: var(--card-footer-bg);">
@@ -609,7 +617,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
 
               </div>
 
-              <button class="w-10 h-10 rounded-full border flex items-center justify-center transition shrink-0 self-center active:scale-95" style="border-color: var(--forward-border); color: var(--forward-icon);" aria-label="Forward message">
+              <button type="button" class="w-10 h-10 rounded-full border flex items-center justify-center transition shrink-0 self-center active:scale-95" style="border-color: var(--forward-border); color: var(--forward-icon);" aria-label="Forward message">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M13 7l5 5-5 5" />
                   <path d="M18 12H9a4 4 0 0 0-4 4v1" />
@@ -653,14 +661,14 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
         <div class="text-xs font-semibold tracking-wider uppercase" style="color: var(--muted-app);">App Theme</div>
         
         <div class="flex flex-col gap-1">
-          <button id="btn-theme-dark" class="flex items-center justify-between p-2.5 rounded-xl text-sm font-medium transition" style="color: var(--title-app);">
+          <button id="btn-theme-dark" type="button" class="flex items-center justify-between p-2.5 rounded-xl text-sm font-medium transition" style="color: var(--title-app);">
             <div class="flex items-center gap-2.5">
               <i class="fa-solid fa-moon"></i> Dark Theme
             </div>
             <i class="fa-solid fa-check text-blue-500 hidden" id="check-dark"></i>
           </button>
           
-          <button id="btn-theme-light" class="flex items-center justify-between p-2.5 rounded-xl text-sm font-medium transition" style="color: var(--title-app);">
+          <button id="btn-theme-light" type="button" class="flex items-center justify-between p-2.5 rounded-xl text-sm font-medium transition" style="color: var(--title-app);">
             <div class="flex items-center gap-2.5">
               <i class="fa-solid fa-sun"></i> Light Theme
             </div>
@@ -672,7 +680,7 @@ $jumpTargetId = $targetJumpTx ? 'tx-msg-' . (int)$targetJumpTx['id'] . '-' . md5
           <i class="fa-solid fa-right-from-bracket mr-1"></i> Sign Out
         </a>
 
-        <button id="btn-close-modal" class="w-full py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-center" style="background-color: var(--bubble-bg); color: var(--title-app);">
+        <button id="btn-close-modal" type="button" class="w-full py-2 rounded-xl text-xs font-semibold uppercase tracking-wider text-center" style="background-color: var(--bubble-bg); color: var(--title-app);">
           Close
         </button>
       </div>
